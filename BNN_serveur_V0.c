@@ -5,6 +5,8 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+#include <arpa/inet.h>
+
 
 #define PORT 5000 // port défini en dur
 #define NB_CASES 9 // plateau supposé composé de 9 cases
@@ -31,7 +33,7 @@ int main(void) {
     }
     printf("Socket créée (%d)\n", server_sock);
 
-    /* Permet de relancer le serveur sans attendre la libération du port. 
+    /* Permet de relancer le serveur sans attendre la libération du port.*/ 
     if (setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0) {
         perror("setsockopt");
         close(server_sock);
