@@ -12,8 +12,9 @@ int main (int argc, char *argv[]) {
     int descripteurClient;  // Descripteur de la socket TCP du client
     struct sockaddr_in adresseServeur;  // Structure contenant l'adresse IPv4 et le port du serveur distant
 
-    int e_inet_pton;    // gestion des erreur de inet_pton()
+    int e_inet_pton;    // Valeur de retour de inet_pton()
     int port;   // Port du serveur récupéré depuis les arguments du programme
+    int e_connect;  // Valeur de retour de connect()
     
 
     // Vérification du nombre d'arguments
@@ -40,7 +41,7 @@ int main (int argc, char *argv[]) {
 
     adresseServeur.sin_port = htons(port);      // Conversion du port vers l'ordre des octets réseau
     
-    e_inet_pton = inet_pton(AF_INET, argv[1], &adresseServeur.sin_addr);    // Valeur de retour de inet_pton()
+    e_inet_pton = inet_pton(AF_INET, argv[1], &adresseServeur.sin_addr);    // Conversion de l'adresse IPv4 textuelle en adresse IPv4 binaire
 
 
     // gestion des erreurs de l'adresse ip
@@ -66,8 +67,19 @@ int main (int argc, char *argv[]) {
         exit(EXIT_FAILURE);
     }
     
-    
+    // Établissement de la connexion TCP avec le serveur distant
+    e_connect = connect(descripteurClient, (struct sockaddr *)&adresseServeur, sizeof(adresseServeur));
 
+    if (e_connect < 0)
+    {
+        perror("erreur de connexion");
+        close(descripteurClient);
+        exit(EXIT_FAILURE);
+    }
     
+    printf("\nConnexion au serveur réussie !\n");
+    close(descripteurClient);
+    return EXIT_SUCCESS;
+
 
 }
