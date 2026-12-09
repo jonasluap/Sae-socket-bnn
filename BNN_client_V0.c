@@ -7,6 +7,40 @@
 #include <string.h>
 
 #define LG_MESSAGE 256
+#define NB_CASES 9
+#define NB_COLONNES 3
+
+
+
+void initialiserGrille(int grille[]) {   // Initialise toutes les cases de la grille à zéro (cases non jouées)
+    memset(grille, 0, NB_CASES * sizeof(int));
+}
+
+void afficherGrille(const int grille[])
+{
+    for (int i = 0; i < NB_CASES; i++)
+    {
+        // Vérifier l'état de la case
+        if (grille[i] == 1)
+        {
+            printf("X");  // Afficher X
+        }
+        else
+        {
+            printf("%d", i + 1);    // Afficher le numéro de la case
+        }
+
+        // Vérifier si nous sommes à la fin d'une ligne
+        if ((i + 1) % NB_COLONNES == 0)
+        {
+            printf("\n");   // Passer à la ligne
+        }
+        else
+        {
+            printf("| ");
+        }
+    }
+}
 
 int main(int argc, char *argv[])
 {
@@ -14,6 +48,8 @@ int main(int argc, char *argv[])
     int descripteurClient;             // Descripteur de la socket TCP du client
     struct sockaddr_in adresseServeur; // Structure contenant l'adresse IPv4 et le port du serveur distant
     int port;                          // Port du serveur récupéré depuis les arguments du programme
+    int grille[NB_CASES]; // Tableau représentant l'état des cases de la grille de tirs
+
 
     int e_inet_pton;       // Valeur de retour de inet_pton()
     int e_connect;         // Valeur de retour de connect()
@@ -96,6 +132,7 @@ int main(int argc, char *argv[])
 
     messageRecu[nbOctetsRecus] = '\0';
 
+    // Vérification du message de démarrage reçu
     if (strcmp(messageRecu, "start") != 0)
     {
         fprintf(stderr, "\nMessage inattendu du serveur\n");
@@ -108,6 +145,12 @@ int main(int argc, char *argv[])
         printf("\nLa partie va commencer\n");
     }
 
-    close(descripteurClient);
-    exit(EXIT_SUCCESS);
+    // Initialisation de la grille de tirs
+    initialiserGrille(grille);
+    grille[2] = 1;
+    grille[4] = 1;
+
+    afficherGrille(grille);
+
+    
 }
