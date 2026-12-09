@@ -89,6 +89,14 @@ int saisirTir(void) // Retourne le numéro de la case choisie par le joueur
 }
 
 
+// Marque la case choisie par le joueur comme déjà jouée
+void cocherCase(int grille[], int numeroCase)
+{
+    grille[numeroCase - 1] = 1;
+}
+
+
+
 int main(int argc, char *argv[])
 {
 
@@ -104,7 +112,10 @@ int main(int argc, char *argv[])
 
     int caseChoisie; // Numéro de la case choisie par le joueur
     int grille[NB_CASES]; // Tableau représentant l'état des cases de la grille de tirs
+    ssize_t nbOctetsEnvoyes; // Valeur de retour de send()
 
+    char messageEnvoye[LG_MESSAGE]; // Tampon contenant le message à envoyer au serveur
+    int longueurMessage; // Valeur de retour de snprintf(), sans compter le caractère '\0' en cas de conversion réussie
 
     // Vérification du nombre d'arguments
     if (argc != 3)
@@ -198,21 +209,86 @@ int main(int argc, char *argv[])
     initialiserGrille(grille);
     afficherGrille(grille);
 
-    // Saisie du tir du joueur
-    caseChoisie = saisirTir();
-
-    // Vérification de la fin de l'entrée utilisateur
-    if (caseChoisie == 0)
+    while (1)
     {
-        printf("\nFin de la partie\n");
-        close(descripteurClient);
-        return EXIT_SUCCESS;
+        // Saisie du tir du joueur
+        caseChoisie = saisirTir();
+
+    
+        // Vérification de la fin de l'entrée utilisateur
+        if (caseChoisie == 0)
+        {
+            printf("\nFin de la partie\n");
+            break;
+        }
+
+        printf("Case choisie : %d\n", caseChoisie);
+
+
+        // Conversion du numéro de case en chaîne de caractères
+        longueurMessage = snprintf(messageEnvoye, sizeof(messageEnvoye), "%d", caseChoisie);
+
+        if (longueurMessage < 0 || longueurMessage >= LG_MESSAGE)
+        {
+            fprintf(stderr, "Erreur de conversion du tir\n");
+            close(descripteurClient);
+            return EXIT_FAILURE;
+        }
+
+
+        // Envoi du tir au serveur
+        // Envoi du tir au serveur
+        nbOctetsEnvoyes = send(descripteurClient, messageEnvoye, longueurMessage + 1, MSG_NOSIGNAL);
+
+        // Vérification du résultat de l'envoi
+        if (nbOctetsEnvoyes < 0)
+        {
+            perror("Erreur d'envoi du tir");
+            close(descripteurClient);
+            return EXIT_FAILURE;
+        }
+
+        // Vérification que le message a été entièrement envoyé
+        if (nbOctetsEnvoyes != longueurMessage + 1)
+        {
+            fprintf(stderr, "Envoi incomplet du tir\n");
+            close(descripteurClient);
+            return EXIT_FAILURE;
+        }
+
+        // Mise à jour de la grille de tirs
+        cocherCase(grille, caseChoisie);
+
+        // Affichage de la grille actualisée
+        printf("\nGrille de tirs :\n");
+        afficherGrille(grille);
+
+
+    // Réception du tir joué par le serveur
+        nbOctetsRecus = recv(descripteurClient, messageRecu, LG_MESSAGE - 1, 0);
+
+        // Vérification des erreurs de réception
+        if (nbOctetsRecus < 0)
+        {
+            perror("Erreur de réception du tir adverse");
+            close(descripteurClient);
+            return EXIT_FAILURE;
+        }
+
+        // Vérification de la déconnexion du serveur
+        if (nbOctetsRecus == 0)
+        {
+            printf("\nLe serveur a fermé la connexion\n");
+            break;
+        }
+
+        // Terminaison de la chaîne de caractères reçue
+        messageRecu[nbOctetsRecus] = '\0';
+
+        // Affichage du tir adverse
+        printf("\nCase jouée par le serveur : %s\n", messageRecu);
     }
 
-    printf("Case choisie : %d\n", caseChoisie);
-
     close(descripteurClient);
-    return EXIT_SUCCESS;    
-        
-    
+    return EXIT_SUCCESS;
 }
