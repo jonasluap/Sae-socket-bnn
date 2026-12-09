@@ -5,6 +5,8 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
+#include <stdbool.h>
+
 
 #define LG_MESSAGE 256
 #define NB_CASES 9
@@ -37,10 +39,55 @@ void afficherGrille(const int grille[])
         }
         else
         {
-            printf("| ");
+            printf(" | ");
         }
     }
 }
+
+
+int saisirTir(void) // Retourne le numéro de la case choisie par le joueur
+{
+    int choixCase; // Numéro de la case saisie
+    int res; // Valeur de retour de scanf()
+    bool caseInvalide = true; // Indique si la saisie est invalide
+
+    do
+    {
+        printf("\nChoisissez une case (1-%d) : ", NB_CASES);
+        res = scanf("%d", &choixCase);
+
+        if (res == EOF)
+        {
+            return 0;
+        }
+
+        else if (res == 0)
+        {
+            fprintf(stderr, "Saisie incorrecte\n");
+
+            int caractere;
+
+            // Consomme les caractères restants jusqu'à la fin de la ligne ou de l'entrée
+            while ((caractere = getchar()) != '\n' && caractere != EOF)
+            {
+            }
+        }
+
+        else if (choixCase < 1 || choixCase > NB_CASES)
+        {
+            fprintf(stderr, "Saisissez une case entre 1 et %d\n", NB_CASES);
+        }
+
+        else
+        {
+            caseInvalide = false;
+        }
+
+    } while (caseInvalide);
+
+    return choixCase;
+}
+
 
 int main(int argc, char *argv[])
 {
@@ -48,14 +95,16 @@ int main(int argc, char *argv[])
     int descripteurClient;             // Descripteur de la socket TCP du client
     struct sockaddr_in adresseServeur; // Structure contenant l'adresse IPv4 et le port du serveur distant
     int port;                          // Port du serveur récupéré depuis les arguments du programme
-    int grille[NB_CASES]; // Tableau représentant l'état des cases de la grille de tirs
-
 
     int e_inet_pton;       // Valeur de retour de inet_pton()
     int e_connect;         // Valeur de retour de connect()
     ssize_t nbOctetsRecus; // Valeur de retour de recv()
 
     char messageRecu[LG_MESSAGE]; // Tampon de réception des messages du serveur
+
+    int caseChoisie; // Numéro de la case choisie par le joueur
+    int grille[NB_CASES]; // Tableau représentant l'état des cases de la grille de tirs
+
 
     // Vérification du nombre d'arguments
     if (argc != 3)
@@ -147,10 +196,23 @@ int main(int argc, char *argv[])
 
     // Initialisation de la grille de tirs
     initialiserGrille(grille);
-    grille[2] = 1;
-    grille[4] = 1;
-
     afficherGrille(grille);
 
+    // Saisie du tir du joueur
+    caseChoisie = saisirTir();
+
+    // Vérification de la fin de l'entrée utilisateur
+    if (caseChoisie == 0)
+    {
+        printf("\nFin de la partie\n");
+        close(descripteurClient);
+        return EXIT_SUCCESS;
+    }
+
+    printf("Case choisie : %d\n", caseChoisie);
+
+    close(descripteurClient);
+    return EXIT_SUCCESS;    
+        
     
 }
