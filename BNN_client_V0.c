@@ -70,11 +70,14 @@ int main(int argc, char *argv[])
     int e_connect; // Valeur de retour de connect()
     char *finPort; // Pointeur vers le premier caractère non converti par strtol()
     long port; // Port du serveur récupéré depuis les arguments du programme
+
     char messageRecu[LG_MESSAGE]; // Tampon de réception des messages du serveur
     char messageEnvoye[LG_CASE_TEXTE]; // Tampon contenant le message à envoyer au serveur
+
     Grille grille; // Structure représentant l'état des cases de la grille de tirs
     Case caseChoisie; // Coordonnées de la case choisie par le joueur
     Case caseAdverse; // Coordonnées de la case jouée par le serveur
+    
     int resultat = EXIT_SUCCESS; // Code de retour du programme
 
     // Vérification du nombre d'arguments
