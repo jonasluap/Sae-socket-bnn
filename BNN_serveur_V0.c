@@ -1,113 +1,197 @@
+/* Serveur BNN V0 : attend un client, puis on joue tour par tour
+   (le client tire, le serveur répond avec un tir aléatoire). */
+
+#include <arpa/inet.h>
+#include <errno.h>
 #include <netinet/in.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <time.h>
 #include <unistd.h>
-#include <arpa/inet.h>
 
+#include "jeux/bnn_jeu.h"
 
-#define PORT 5000 // port défini en dur
-#define NB_CASES 9 // plateau supposé composé de 9 cases
+#define PORT 5000        /* port d'écoute du serveur */
+#define LG_MESSAGE 64    /* taille max d'un message échangé */
 
-int main(void) {
-    int port = PORT; // port d'écoute
-    int server_sock, client_socket; // socket d'écoute et socket du client
-    socklen_t addr_size; // taille de l'adresse
-    char buffer[1024]; // buffer de réception
+/* Envoie un message en ajoutant '\n' à la fin (notre protocole = une ligne par message).
+   Retourne 1 si tout est envoyé, 0 en cas d'erreur. */
+static int envoyer_ligne(int socket_fd, const char *message)
+{
+    size_t longueur = strlen(message);
+    size_t envoyes = 0;
+    char ligne[LG_MESSAGE];
+
+    /* On vérifie que le message + '\n' tient dans le buffer */
+    if (longueur + 2 > sizeof(ligne)) {
+        return 0;
+    }
+    memcpy(ligne, message, longueur);
+    ligne[longueur++] = '\n';
+
+    /* send peut ne pas tout envoyer d'un coup, donc on boucle jusqu'à la fin */
+    while (envoyes < longueur) {
+        ssize_t n = send(socket_fd, ligne + envoyes, longueur - envoyes, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;  /* interrompu par un signal : on réessaie */
+            return 0;
+        }
+        if (n == 0) return 0;
+        envoyes += (size_t)n;
+    }
+    return 1;
+}
+
+/* Lit une ligne caractère par caractère jusqu'au '\n'.
+   Utile car TCP peut découper un message en plusieurs morceaux.
+   Retourne 0 si le client s'est déconnecté ou en cas d'erreur. */
+static int recevoir_ligne(int socket_fd, char *buffer, size_t taille)
+{
+    size_t lus = 0;
+    while (1) {
+        char caractere;
+        ssize_t n = recv(socket_fd, &caractere, 1, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return 0;
+        }
+        if (n == 0) return 0;                   /* connexion fermée par le client */
+        if (caractere == '\n') break;           /* fin du message */
+        if (caractere == '\r') continue;
+        if (caractere == '\0' || lus + 1 >= taille) return 0; /* message invalide ou trop long */
+        buffer[lus++] = caractere;
+    }
+    buffer[lus] = '\0';
+    return 1;
+}
+
+/* Déroulement d'une partie avec un client connecté */
+static void jouer_avec_client(int client_socket)
+{
+    Grille tirs_serveur;      /* cases déjà jouées par le serveur */
+    Case case_client, case_serveur;
+    char message[LG_MESSAGE];
+    char texte[LG_CASE_TEXTE];
+
+    grille_init(&tirs_serveur);
+
+    /* On prévient le client que la partie commence */
+    if (!envoyer_ligne(client_socket, "start")) return;
+    puts("Partie commencée.");
+
+    while (1) {
+        /* 1) On attend le tir du client */
+        if (!recevoir_ligne(client_socket, message, sizeof(message))) {
+            puts("Le client a fermé la connexion.");
+            return;
+        }
+
+        /* "q" ou "Q" = le client veut quitter */
+        if (strcmp(message, "q") == 0 || strcmp(message, "Q") == 0) {
+            puts("Le client quitte la partie.");
+            return;
+        }
+
+        /* On convertit le texte reçu (ex : "B4") en case ; si invalide on renvoie "erreur" */
+        if (!case_depuis_texte(message, &case_client)) {
+            if (!envoyer_ligne(client_socket, "erreur")) return;
+            puts("Message invalide reçu du client.");
+            continue;
+        }
+
+        case_vers_texte(case_client, texte);
+        printf("Tir du client : %s\n", texte);
+
+        /* 2) Le serveur choisit une case au hasard pas encore jouée.
+              S'il n'y en a plus, la partie est finie. */
+        if (!case_aleatoire_libre(&tirs_serveur, &case_serveur)) {
+            envoyer_ligne(client_socket, "fin");
+            puts("Toutes les cases ont été jouées.");
+            return;
+        }
+        grille_marquer_tir(&tirs_serveur, case_serveur);  /* pour ne pas rejouer la même case */
+
+        /* 3) On envoie le tir du serveur au client */
+        case_vers_texte(case_serveur, texte);
+        if (!envoyer_ligne(client_socket, texte)) {
+            perror("send");
+            return;
+        }
+        printf("Tir du serveur : %s\n", texte);
+
+        /* Si la grille est pleine, ce sera détecté au prochain tour
+           par case_aleatoire_libre. */
+    }
+}
+
+int main(void)
+{
+    int server_sock, opt = 1;
     struct sockaddr_in server_addr;
-    struct sockaddr_in client_addr;
-    int n;
-    int opt = 1;
 
-    srand((unsigned int)time(NULL));
+    /* On ignore SIGPIPE pour que le serveur ne plante pas
+       si on écrit vers un client déjà déconnecté */
+    signal(SIGPIPE, SIG_IGN);
+    jeu_init_aleatoire();  /* initialise le générateur aléatoire */
 
-    printf("Démarrage du serveur...\n");
-
-    // Création de la socket du serveur
+    /* Création de la socket TCP */
     server_sock = socket(AF_INET, SOCK_STREAM, 0);
     if (server_sock < 0) {
         perror("socket");
         return EXIT_FAILURE;
     }
-    printf("Socket créée (%d)\n", server_sock);
 
-    /* Permet de relancer le serveur sans attendre la libération du port.*/ 
+    /* SO_REUSEADDR : permet de relancer le serveur tout de suite sur le même port */
     if (setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0) {
         perror("setsockopt");
         close(server_sock);
         return EXIT_FAILURE;
     }
 
-    /* Préparation de l'adresse du serveur. */
+    /* Adresse du serveur : toutes les interfaces, port PORT */
     memset(&server_addr, 0, sizeof(server_addr));
     server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons(port);
-    server_addr.sin_addr.s_addr = htonl(INADDR_ANY); // écoute sur toutes les interfaces
+    server_addr.sin_port = htons(PORT);               /* conversion en ordre réseau */
+    server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
-    /* Attachement de la socket à l'adresse IP et au port. */
-    n = bind(server_sock, (struct sockaddr *)&server_addr, sizeof(server_addr));
-    if (n < 0) {
+    /* On attache la socket à l'adresse et au port */
+    if (bind(server_sock, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
         perror("bind");
         close(server_sock);
         return EXIT_FAILURE;
     }
-    printf("Socket attachée au port %d\n", port);
 
-    /* Mise en écoute (5 connexions en attente au maximum). */
+    /* On passe en mode écoute (5 connexions max en attente) */
     if (listen(server_sock, 5) < 0) {
         perror("listen");
         close(server_sock);
         return EXIT_FAILURE;
     }
-    printf("En écoute sur le port %d ...\n", port);
+    printf("Serveur BNN en écoute sur le port %d...\n", PORT);
 
-    /* Boucle d'attente et de traitement des clients. */
+    /* Boucle principale : on traite les clients un par un */
     while (1) {
-        addr_size = sizeof(client_addr);
-        client_socket = accept(server_sock, (struct sockaddr *)&client_addr, &addr_size);
+        struct sockaddr_in client_addr;
+        socklen_t taille_adresse = sizeof(client_addr);
+
+        /* accept bloque jusqu'à ce qu'un client se connecte */
+        int client_socket = accept(server_sock, (struct sockaddr *)&client_addr,
+                                   &taille_adresse);
         if (client_socket < 0) {
+            if (errno == EINTR) continue;
             perror("accept");
-            continue; // on retourne attendre un autre client
-        }
-
-        printf("Connexion réussie avec %s:%d\n",
-               inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
-
-        /* Le serveur annonce le début de la partie au client. */
-        if (send(client_socket, "start", sizeof("start"), 0) < 0) {
-            perror("send start");
-            close(client_socket);
             continue;
         }
+        printf("Connexion de %s:%d\n", inet_ntoa(client_addr.sin_addr),
+               ntohs(client_addr.sin_port));
 
-        /* Boucle de jeu : recevoir une case, puis répondre avec une case aléatoire. */
-        while (1) {
-            ssize_t lus = recv(client_socket, buffer, sizeof(buffer) - 1, 0);
-            if (lus <= 0) {
-                if (lus < 0)
-                    perror("recv");
-                else
-                    printf("Client déconnecté.\n");
-                close(client_socket);
-                break; // retour à accept()
-            }
+        jouer_avec_client(client_socket);
 
-            buffer[lus] = '\0';
-            printf("Case jouée par le client : %s\n", buffer);
-
-            /* Le diagramme ne précise pas le nombre de cases : NB_CASES vaut 9. */
-            int case_serveur = rand() % NB_CASES + 1;
-            char reponse[16];
-            int longueur = snprintf(reponse, sizeof(reponse), "%d", case_serveur);
-            if (longueur < 0 || send(client_socket, reponse, (size_t)longueur + 1, 0) < 0) {
-                perror("send case");
-                close(client_socket);
-                break;
-            }
-            printf("Case jouée par le serveur : %d\n", case_serveur);
-        }
+        /* Partie terminée : on ferme la connexion et on attend le suivant */
+        close(client_socket);
+        puts("Connexion terminée; attente d'un autre client.");
     }
 
     close(server_sock);

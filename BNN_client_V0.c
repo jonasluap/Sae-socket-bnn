@@ -5,290 +5,175 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <string.h>
-#include <stdbool.h>
+#include <errno.h>
+#include "jeux/bnn_jeu.h"
 
+#define LG_MESSAGE 64
 
-#define LG_MESSAGE 256
-#define NB_CASES 9
-#define NB_COLONNES 3
+// Envoie une ligne complète, même si send ne transmet pas tout en une fois
+static int envoyer_ligne(int descripteur, const char *message)
+{
+    char ligne[LG_MESSAGE];
+    int longueur = snprintf(ligne, sizeof(ligne), "%s\n", message);
+    if (longueur < 0 || longueur >= LG_MESSAGE)
+        return 0;
 
-
-
-void initialiserGrille(int grille[]) {   // Initialise toutes les cases de la grille à zéro (cases non jouées)
-    memset(grille, 0, NB_CASES * sizeof(int));
+    size_t envoyes = 0;
+    while (envoyes < (size_t)longueur)
+    {
+        ssize_t n = send(descripteur, ligne + envoyes, (size_t)longueur - envoyes, MSG_NOSIGNAL);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return 0;
+        envoyes += (size_t)n;
+    }
+    return 1;
 }
 
-void afficherGrille(const int grille[])
+// Lit un message jusqu'au séparateur réseau '\n'
+static int recevoir_ligne(int descripteur, char *message, size_t taille)
 {
-    for (int i = 0; i < NB_CASES; i++)
+    size_t lus = 0;
+    while (1)
     {
-        // Vérifier l'état de la case
-        if (grille[i] == 1)
+        char caractere;
+        ssize_t n = recv(descripteur, &caractere, 1, 0);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            return 0;
+        if (caractere == '\n')
         {
-            printf("X");  // Afficher X
+            message[lus] = '\0';
+            return 1;
         }
-        else
-        {
-            printf("%d", i + 1);    // Afficher le numéro de la case
-        }
-
-        // Vérifier si nous sommes à la fin d'une ligne
-        if ((i + 1) % NB_COLONNES == 0)
-        {
-            printf("\n");   // Passer à la ligne
-        }
-        else
-        {
-            printf(" | ");
-        }
+        if (caractere == '\r')
+            continue;
+        if (caractere == '\0' || lus + 1 >= taille)
+            return 0;
+        message[lus++] = caractere;
     }
 }
-
-
-int saisirTir(void) // Retourne le numéro de la case choisie par le joueur
-{
-    int choixCase; // Numéro de la case saisie
-    int res; // Valeur de retour de scanf()
-    bool caseInvalide = true; // Indique si la saisie est invalide
-
-    do
-    {
-        printf("\nChoisissez une case (1-%d) : ", NB_CASES);
-        res = scanf("%d", &choixCase);
-
-        if (res == EOF)
-        {
-            return 0;
-        }
-
-        else if (res == 0)
-        {
-            fprintf(stderr, "Saisie incorrecte\n");
-
-            int caractere;
-
-            // Consomme les caractères restants jusqu'à la fin de la ligne ou de l'entrée
-            while ((caractere = getchar()) != '\n' && caractere != EOF)
-            {
-            }
-        }
-
-        else if (choixCase < 1 || choixCase > NB_CASES)
-        {
-            fprintf(stderr, "Saisissez une case entre 1 et %d\n", NB_CASES);
-        }
-
-        else
-        {
-            caseInvalide = false;
-        }
-
-    } while (caseInvalide);
-
-    return choixCase;
-}
-
-
-// Marque la case choisie par le joueur comme déjà jouée
-void cocherCase(int grille[], int numeroCase)
-{
-    grille[numeroCase - 1] = 1;
-}
-
-
 
 int main(int argc, char *argv[])
 {
+    int descripteurClient; // Descripteur de la socket TCP du client
+    struct sockaddr_in adresseServeur; // Adresse IPv4 et port du serveur distant
+    int e_inet_pton;
+    int e_connect;
+    char *finPort;
+    long port;
+    char messageRecu[LG_MESSAGE];
+    char messageEnvoye[LG_CASE_TEXTE];
+    Grille grille;
+    Case caseChoisie;
+    Case caseAdverse;
+    int resultat = EXIT_SUCCESS;
 
-    int descripteurClient;             // Descripteur de la socket TCP du client
-    struct sockaddr_in adresseServeur; // Structure contenant l'adresse IPv4 et le port du serveur distant
-    int port;                          // Port du serveur récupéré depuis les arguments du programme
-
-    int e_inet_pton;       // Valeur de retour de inet_pton()
-    int e_connect;         // Valeur de retour de connect()
-    ssize_t nbOctetsRecus; // Valeur de retour de recv()
-
-    char messageRecu[LG_MESSAGE]; // Tampon de réception des messages du serveur
-
-    int caseChoisie; // Numéro de la case choisie par le joueur
-    int grille[NB_CASES]; // Tableau représentant l'état des cases de la grille de tirs
-    ssize_t nbOctetsEnvoyes; // Valeur de retour de send()
-
-    char messageEnvoye[LG_MESSAGE]; // Tampon contenant le message à envoyer au serveur
-    int longueurMessage; // Valeur de retour de snprintf(), sans compter le caractère '\0' en cas de conversion réussie
-
-    // Vérification du nombre d'arguments
+    // Vérification des arguments
     if (argc != 3)
     {
-        printf("Usage : %s IP PORT\n", argv[0]);
-        exit(EXIT_FAILURE);
+        fprintf(stderr, "Usage : %s IP PORT\n", argv[0]);
+        return EXIT_FAILURE;
     }
 
-    port = atoi(argv[2]); // Conversion du port fourni en argument en nombre entier
-
-    if (port < 1 || port > 65535)
+    // Conversion et validation du port
+    errno = 0;
+    port = strtol(argv[2], &finPort, 10);
+    if (errno != 0 || finPort == argv[2] || *finPort != '\0' || port < 1 || port > 65535)
     {
-        fprintf(stderr, "\nPort invalide\n");
-        exit(EXIT_FAILURE);
+        fprintf(stderr, "Port invalide\n");
+        return EXIT_FAILURE;
     }
 
-    memset(&adresseServeur, 0, sizeof(adresseServeur)); // Initialisation de la structure d'adresse du serveur
-
-    adresseServeur.sin_family = AF_INET; // Définition de la famille d'adresses IPv4
-
-    adresseServeur.sin_port = htons(port); // Conversion du port vers l'ordre des octets réseau
-
-    e_inet_pton = inet_pton(AF_INET, argv[1], &adresseServeur.sin_addr); // Conversion de l'adresse IPv4 textuelle en adresse IPv4 binaire
-
-    // Vérification du résultat de la conversion de l'adresse IPv4
+    memset(&adresseServeur, 0, sizeof(adresseServeur));
+    adresseServeur.sin_family = AF_INET;
+    adresseServeur.sin_port = htons((unsigned short)port);
+    e_inet_pton = inet_pton(AF_INET, argv[1], &adresseServeur.sin_addr);
     if (e_inet_pton == 0)
     {
-        fprintf(stderr, "\nAdresse IP invalide\n");
-        exit(EXIT_FAILURE);
+        fprintf(stderr, "Adresse IP invalide\n");
+        return EXIT_FAILURE;
     }
-
     else if (e_inet_pton < 0)
     {
-        perror("Erreur de famille d'adresses");
-        exit(EXIT_FAILURE);
+        perror("inet_pton");
+        return EXIT_FAILURE;
     }
 
     // Création de la socket TCP du client
     descripteurClient = socket(AF_INET, SOCK_STREAM, 0);
-
     if (descripteurClient < 0)
     {
-        perror("Erreur lors de la création de la socket");
-        exit(EXIT_FAILURE);
+        perror("Erreur de création de la socket");
+        return EXIT_FAILURE;
     }
 
-    // Établissement de la connexion TCP avec le serveur distant
+    // Établissement de la connexion TCP
     e_connect = connect(descripteurClient, (struct sockaddr *)&adresseServeur, sizeof(adresseServeur));
-
     if (e_connect < 0)
     {
-        perror("erreur de connexion");
+        perror("Erreur de connexion");
         close(descripteurClient);
-        exit(EXIT_FAILURE);
+        return EXIT_FAILURE;
     }
-
     printf("\nConnexion au serveur réussie !\n");
 
-    // Réception du message de démarrage envoyé par le serveur
-    nbOctetsRecus = recv(descripteurClient, messageRecu, LG_MESSAGE - 1, 0);
-    if (nbOctetsRecus < 0)
+    // Attente du message de démarrage
+    if (!recevoir_ligne(descripteurClient, messageRecu, sizeof(messageRecu)) || strcmp(messageRecu, "start") != 0)
     {
-        perror("erreur");
+        fprintf(stderr, "Message de démarrage absent ou invalide\n");
         close(descripteurClient);
-        exit(EXIT_FAILURE);
+        return EXIT_FAILURE;
     }
+    printf("\nLa partie va commencer\n");
+    grille_init(&grille);
+    grille_afficher(&grille, "Grille de tirs");
 
-    else if (nbOctetsRecus == 0)
-    {
-        fprintf(stderr, "Le serveur a fermé la connexion\n");
-        close(descripteurClient);
-        exit(EXIT_FAILURE);
-    }
-
-    messageRecu[nbOctetsRecus] = '\0';
-
-    // Vérification du message de démarrage reçu
-    if (strcmp(messageRecu, "start") != 0)
-    {
-        fprintf(stderr, "\nMessage inattendu du serveur\n");
-        close(descripteurClient);
-        exit(EXIT_FAILURE);
-    }
-
-    else
-    {
-        printf("\nLa partie va commencer\n");
-    }
-
-    // Initialisation de la grille de tirs
-    initialiserGrille(grille);
-    afficherGrille(grille);
-
+    // Boucle de jeu avec le module partagé
     while (1)
     {
-        // Saisie du tir du joueur
-        caseChoisie = saisirTir();
-
-    
-        // Vérification de la fin de l'entrée utilisateur
-        if (caseChoisie == 0)
+        if (!saisir_case(&grille, &caseChoisie))
         {
-            printf("\nFin de la partie\n");
+            // Signale la fin de la session au serveur
+            envoyer_ligne(descripteurClient, "q");
             break;
         }
 
-        printf("Case choisie : %d\n", caseChoisie);
-
-
-        // Conversion du numéro de case en chaîne de caractères
-        longueurMessage = snprintf(messageEnvoye, sizeof(messageEnvoye), "%d", caseChoisie);
-
-        if (longueurMessage < 0 || longueurMessage >= LG_MESSAGE)
+        case_vers_texte(caseChoisie, messageEnvoye);
+        if (!envoyer_ligne(descripteurClient, messageEnvoye))
         {
-            fprintf(stderr, "Erreur de conversion du tir\n");
-            close(descripteurClient);
-            return EXIT_FAILURE;
-        }
-
-
-        // Envoi du tir au serveur
-        // Envoi du tir au serveur
-        nbOctetsEnvoyes = send(descripteurClient, messageEnvoye, longueurMessage + 1, MSG_NOSIGNAL);
-
-        // Vérification du résultat de l'envoi
-        if (nbOctetsEnvoyes < 0)
-        {
-            perror("Erreur d'envoi du tir");
-            close(descripteurClient);
-            return EXIT_FAILURE;
-        }
-
-        // Vérification que le message a été entièrement envoyé
-        if (nbOctetsEnvoyes != longueurMessage + 1)
-        {
-            fprintf(stderr, "Envoi incomplet du tir\n");
-            close(descripteurClient);
-            return EXIT_FAILURE;
-        }
-
-        // Mise à jour de la grille de tirs
-        cocherCase(grille, caseChoisie);
-
-        // Affichage de la grille actualisée
-        printf("\nGrille de tirs :\n");
-        afficherGrille(grille);
-
-
-    // Réception du tir joué par le serveur
-        nbOctetsRecus = recv(descripteurClient, messageRecu, LG_MESSAGE - 1, 0);
-
-        // Vérification des erreurs de réception
-        if (nbOctetsRecus < 0)
-        {
-            perror("Erreur de réception du tir adverse");
-            close(descripteurClient);
-            return EXIT_FAILURE;
-        }
-
-        // Vérification de la déconnexion du serveur
-        if (nbOctetsRecus == 0)
-        {
-            printf("\nLe serveur a fermé la connexion\n");
+            fprintf(stderr, "Erreur d'envoi du tir\n");
+            resultat = EXIT_FAILURE;
             break;
         }
 
-        // Terminaison de la chaîne de caractères reçue
-        messageRecu[nbOctetsRecus] = '\0';
+        // Actualisation de la grille après l'envoi du tir
+        grille_marquer_tir(&grille, caseChoisie);
+        grille_afficher(&grille, "Grille de tirs");
 
-        // Affichage du tir adverse
-        printf("\nCase jouée par le serveur : %s\n", messageRecu);
+        if (!recevoir_ligne(descripteurClient, messageRecu, sizeof(messageRecu)))
+        {
+            fprintf(stderr, "Connexion fermée ou erreur de réception\n");
+            resultat = EXIT_FAILURE;
+            break;
+        }
+        if (strcmp(messageRecu, "fin") == 0)
+            break;
+        if (!case_depuis_texte(messageRecu, &caseAdverse))
+        {
+            fprintf(stderr, "Réponse inattendue du serveur : %s\n", messageRecu);
+            resultat = EXIT_FAILURE;
+            break;
+        }
+
+        // Le tir adverse est affiché sans modifier la grille du joueur
+        case_vers_texte(caseAdverse, messageEnvoye);
+        printf("\nCase jouée par le serveur : %s\n", messageEnvoye);
     }
 
     close(descripteurClient);
-    return EXIT_SUCCESS;
+    printf("\nFin de la session\n");
+    return resultat;
 }
