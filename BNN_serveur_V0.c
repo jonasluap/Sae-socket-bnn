@@ -104,11 +104,14 @@ static void jouer_avec_client(int client_socket)
         case_vers_texte(case_client, texte);
         printf("Tir du client : %s\n", texte);
 
-        /* 2) Le serveur choisit une case au hasard pas encore jouée.
-              S'il n'y en a plus, la partie est finie. */
+        /* Réinitialisation de la grille du serveur lorsque toutes les cases ont été jouées */
+        if (grille_pleine(&tirs_serveur)) {
+            grille_init(&tirs_serveur);
+        }
+
+        /* 2) Le serveur choisit une case au hasard pas encore jouée */
         if (!case_aleatoire_libre(&tirs_serveur, &case_serveur)) {
-            envoyer_ligne(client_socket, "fin");
-            puts("Toutes les cases ont été jouées.");
+            fprintf(stderr, "Erreur lors du choix de la case\n");
             return;
         }
         grille_marquer_tir(&tirs_serveur, case_serveur);  /* pour ne pas rejouer la même case */
@@ -121,8 +124,6 @@ static void jouer_avec_client(int client_socket)
         }
         printf("Tir du serveur : %s\n", texte);
 
-        /* Si la grille est pleine, ce sera détecté au prochain tour
-           par case_aleatoire_libre. */
     }
 }
 

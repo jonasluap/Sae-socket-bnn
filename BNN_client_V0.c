@@ -142,6 +142,13 @@ int main(int argc, char *argv[])
     // Boucle de jeu avec le module partagé
     while (1)
     {
+        // Réinitialisation de la grille lorsque toutes les cases ont été jouées
+        if (grille_pleine(&grille))
+        {
+            grille_init(&grille);
+            grille_afficher(&grille, "Grille de tirs");
+        }
+
         // Saisie du tir du joueur et vérification de la fin de l'entrée utilisateur
         if (!saisir_case(&grille, &caseChoisie))
         {
@@ -172,9 +179,6 @@ int main(int argc, char *argv[])
             resultat = EXIT_FAILURE;
             break;
         }
-        // Vérification du message de fin envoyé lorsque le serveur n'a plus de case libre
-        if (strcmp(messageRecu, "fin") == 0)
-            break;
         // Conversion et validation de la case reçue du serveur
         if (!case_depuis_texte(messageRecu, &caseAdverse))
         {

@@ -37,6 +37,10 @@ static void simulation_v0(void)
 
     while (1) {
         /* ---- Tour du client ---- */
+        if (grille_pleine(&tirs_client)) {
+            grille_init(&tirs_client);
+            grille_afficher(&tirs_client, "Grille de tir (joueur 1)");
+        }
         if (!saisir_case(&tirs_client, &c)) {
             printf("Fin de la simulation.\n");
             return;
@@ -51,8 +55,11 @@ static void simulation_v0(void)
            case_depuis_texte() et l'afficherait. */
         printf("[serveur] case jouée par le client : %s\n", texte);
 
+        if (grille_pleine(&tirs_serveur)) {
+            grille_init(&tirs_serveur);
+        }
         if (!case_aleatoire_libre(&tirs_serveur, &c)) {
-            printf("[serveur] plus aucune case libre.\n");
+            printf("[serveur] erreur lors du choix de la case\n");
             return;
         }
         grille_marquer_tir(&tirs_serveur, c);
@@ -181,6 +188,21 @@ static int tests_automatiques(void)
     }
     verifier(toutes_tirees && grille_pleine(&g), "les 100 cases sont tirées, grille pleine");
     verifier(case_aleatoire_libre(&g, &c) == 0, "grille pleine : plus de tirage possible");
+
+    /* Vérification de la reprise des tirs après réinitialisation */
+    grille_init(&g);
+    verifier(g.nb_tirs == 0 && !grille_pleine(&g), "grille réinitialisée après un cycle complet");
+    toutes_tirees = 1;
+    for (l = 0; l < TAILLE_GRILLE; l++) {
+        for (col = 0; col < TAILLE_GRILLE; col++) {
+            if (g.cases[l][col] != CASE_VIDE) {
+                toutes_tirees = 0;
+            }
+        }
+    }
+    verifier(toutes_tirees, "toutes les cases redeviennent libres");
+    verifier(case_aleatoire_libre(&g, &c) && grille_marquer_tir(&g, c) && g.nb_tirs == 1,
+             "nouveau tir possible après réinitialisation");
 
     printf("\n%s (%d échec(s))\n", nb_echecs == 0 ? "TOUS LES TESTS PASSENT" : "DES TESTS ECHOUENT",
            nb_echecs);

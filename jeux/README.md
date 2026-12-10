@@ -44,7 +44,11 @@ grille_init(&tirs);
 grille_afficher(&tirs, "Grille de tir");
 
 while (1) {
-    if (!saisir_case(&tirs, &c)) break;      /* "q" tapé ou grille pleine : on quitte */
+    if (grille_pleine(&tirs)) {
+        grille_init(&tirs);
+        grille_afficher(&tirs, "Grille de tir");
+    }
+    if (!saisir_case(&tirs, &c)) break;      /* "q" ou fin de l'entrée */
     grille_marquer_tir(&tirs, c);
     case_vers_texte(c, texte);
     /* ENVOI de texte au serveur */
@@ -80,14 +84,17 @@ while (1) {
         printf("Case jouée par le client : %s\n", texte);
     }
 
-    if (!case_aleatoire_libre(&tirs_serveur, &c)) break;   /* grille pleine */
+    if (grille_pleine(&tirs_serveur)) {
+        grille_init(&tirs_serveur);
+    }
+    if (!case_aleatoire_libre(&tirs_serveur, &c)) break;   /* erreur de tirage */
     grille_marquer_tir(&tirs_serveur, c);
     case_vers_texte(c, texte);
     /* ENVOI de texte au client */
 }
 ```
 
-La grille du serveur doit être remise à zéro (`grille_init`) **à chaque nouveau client**, sinon le serveur garde les tirs de la partie précédente.
+La grille du serveur doit être remise à zéro (`grille_init`) **à chaque nouveau client**, sinon le serveur garde les tirs de la partie précédente. Les deux grilles sont également réinitialisées lorsqu'elles sont pleines afin de poursuivre les échanges sans fermer la connexion.
 
 ## Compilation avec le réseau
 
