@@ -269,3 +269,102 @@ int grille_flotte_coulee(const Grille *g)
         }
     return touches == NB_CASES_FLOTTE;
 }
+
+/* ====================== Fonctions spécifiques V2 ====================== */
+
+// Compare un message reçu à un mot attendu en ignorant les espaces et "\r\n" autour
+static int message_egal(const char *texte, const char *attendu)
+{
+    if (texte == NULL) return 0;
+    while (isspace((unsigned char)*texte)) texte++;
+    size_t lg = strlen(attendu); // Longueur du mot attendu
+    if (strncmp(texte, attendu, lg) != 0) return 0;
+    texte += lg;
+    while (isspace((unsigned char)*texte)) texte++;
+    return *texte == '\0';
+}
+
+void arbitre_init(Arbitre *a)
+{
+    for (int j = 0; j < NB_JOUEURS; j++)
+    {
+        grille_init(&a->tirs[j]);
+        a->touches[j] = 0;
+    }
+    a->tour = 1;
+    a->tir_en_cours.ligne = -1;
+    a->tir_en_cours.colonne = -1;
+    a->etape = ARBITRE_ATTENTE_TIR;
+    a->gagnant = 0;
+}
+
+int joueur_adverse(int joueur)
+{
+    return joueur == 1 ? 2 : 1;
+}
+
+int arbitre_joueur_attendu(const Arbitre *a)
+{
+    return a->etape == ARBITRE_TERMINEE ? 0 : a->tour;
+}
+
+// Le tireur est le joueur attendu ; son tir est vérifié sur sa propre grille de tirs
+int arbitre_tir(Arbitre *a, const char *texte, Case *c)
+{
+    if (a->etape != ARBITRE_ATTENTE_TIR || c == NULL) return 0;
+    Grille *tirs = &a->tirs[a->tour - 1]; // Tirs déjà effectués par le joueur courant
+    if (!case_depuis_texte(texte, c) || case_deja_jouee(tirs, *c)) return 0;
+    grille_marquer_tir(tirs, *c);
+    a->tir_en_cours = *c;
+    // C'est maintenant à l'adversaire de répondre touche ou eau
+    a->tour = joueur_adverse(a->tour);
+    a->etape = ARBITRE_ATTENTE_RESULTAT;
+    return 1;
+}
+
+// La réponse vient du joueur visé (a->tour), le tireur est son adversaire
+int arbitre_resultat(Arbitre *a, const char *texte)
+{
+    if (a->etape != ARBITRE_ATTENTE_RESULTAT) return -1;
+    int touche; // 1 si touché, 0 si à l'eau
+    if (message_egal(texte, "touche")) touche = 1;
+    else if (message_egal(texte, "eau")) touche = 0;
+    else return -1;
+    int tireur = joueur_adverse(a->tour); // Joueur qui a effectué le tir en cours
+    // Une flotte ne compte que 17 cases : au-delà, le joueur visé ment
+    if (touche && a->touches[tireur - 1] >= NB_CASES_FLOTTE) return -1;
+    grille_resultat_tir(&a->tirs[tireur - 1], a->tir_en_cours, touche);
+    if (touche) a->touches[tireur - 1]++;
+    // Le joueur visé garde la main : il tire, ou annonce sa défaite si sa flotte est coulée
+    a->etape = a->touches[tireur - 1] == NB_CASES_FLOTTE ? ARBITRE_ATTENTE_ANNONCE
+                                                          : ARBITRE_ATTENTE_TIR;
+    return touche;
+}
+
+// Seul le joueur coulé annonce la victoire de l'adversaire, après sa 17e touche
+int arbitre_annonce_victoire(Arbitre *a, const char *texte)
+{
+    if (a->etape != ARBITRE_ATTENTE_ANNONCE) return 0;
+    char attendu[LG_VICTOIRE]; // Annonce correcte pour cette partie
+    int gagnant = joueur_adverse(a->tour); // Le tireur qui a coulé la flotte
+    message_victoire(gagnant, attendu);
+    if (!message_egal(texte, attendu)) return 0;
+    a->gagnant = gagnant;
+    a->etape = ARBITRE_TERMINEE;
+    return gagnant;
+}
+
+int arbitre_abandon(Arbitre *a, int joueur)
+{
+    if (a->etape != ARBITRE_TERMINEE)
+    {
+        a->gagnant = joueur_adverse(joueur);
+        a->etape = ARBITRE_TERMINEE;
+    }
+    return a->gagnant;
+}
+
+void message_victoire(int gagnant, char texte[LG_VICTOIRE])
+{
+    snprintf(texte, LG_VICTOIRE, "%dwins", gagnant == 2 ? 2 : 1);
+}
