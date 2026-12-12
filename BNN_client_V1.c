@@ -236,8 +236,25 @@ int main(int argc, char *argv[])
             break;
         }
 
-        // Actualisation de la grille après l'envoi du tir
+        // Marque le tir en attente du résultat transmis par le serveur
         grille_marquer_tir(&grille, caseChoisie);
+
+        // Réception du résultat de notre tir : "touche" ou "eau"
+        if (!recevoir_ligne(descripteurClient, messageRecu, sizeof(messageRecu)) ||
+            (strcmp(messageRecu, "touche") != 0 && strcmp(messageRecu, "eau") != 0))
+        {
+            fprintf(stderr, "Résultat du tir absent ou invalide\n");
+            resultat = EXIT_FAILURE;
+            break;
+        }
+        int touche = strcmp(messageRecu, "touche") == 0; // 1 si notre tir a touché
+        if (!grille_resultat_tir(&grille, caseChoisie, touche))
+        {
+            fprintf(stderr, "Impossible de mettre à jour le tir\n");
+            resultat = EXIT_FAILURE;
+            break;
+        }
+        printf("\nVotre tir en %s : %s\n", messageEnvoye, touche ? "touché !" : "à l'eau.");
         grille_afficher(&grille, "Grille de tirs");
 
         if (!recevoir_ligne(descripteurClient, messageRecu, sizeof(messageRecu)))
@@ -252,8 +269,6 @@ int main(int argc, char *argv[])
             printf("\nVous avez gagné ! (1wins)\n");
             break;
         }
-        if (strcmp(messageRecu, "fin") == 0)
-            break;
 
         // "continue" + case jouée par le serveur (ex : "continue B7")
         if (strncmp(messageRecu, "continue", 8) != 0
@@ -266,10 +281,16 @@ int main(int argc, char *argv[])
 
         // Mise à jour des données du client avec le tir du serveur
         case_vers_texte(caseAdverse, messageEnvoye);
-        if (flotte_recevoir_tir(&flotte, caseAdverse))
-            printf("\nLe serveur tire en %s : touché !\n", messageEnvoye);
-        else
-            printf("\nLe serveur tire en %s : à l'eau.\n", messageEnvoye);
+        int toucheAdverse = flotte_recevoir_tir(&flotte, caseAdverse); // Résultat du tir du serveur
+        printf("\nLe serveur tire en %s : %s\n", messageEnvoye, toucheAdverse ? "touché !" : "à l'eau.");
+
+        // Transmission du résultat avant le prochain tir ou le message 2wins
+        if (!envoyer_ligne(descripteurClient, toucheAdverse ? "touche" : "eau"))
+        {
+            fprintf(stderr, "Erreur d'envoi du résultat du tir adverse\n");
+            resultat = EXIT_FAILURE;
+            break;
+        }
 
         flotte_afficher(&flotte, "Mes bateaux");
         grille_afficher(&grille, "Grille de tirs");

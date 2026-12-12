@@ -18,10 +18,18 @@ int main(void)
     assert(!case_depuis_texte("K1", &c));
     assert(grille_marquer_tir(&g, c));
     assert(!grille_marquer_tir(&g, c));
+    assert(grille_resultat_tir(&g, c, 1));
+    assert(grille_resultat_tir(&g, c, 1));
+    assert(!grille_resultat_tir(&g, c, 0));
+    assert(g.cases[c.ligne][c.colonne] == CASE_TOUCHEE && g.nb_tirs == 1);
+    assert(!grille_resultat_tir(&g, (Case){0, 0}, 0));
+    assert(!grille_resultat_tir(&g, (Case){-1, 0}, 1));
     for (int i = 1; i < NB_CASES; i++)
     {
         assert(case_aleatoire_libre(&g, &c));
         assert(grille_marquer_tir(&g, c));
+        assert(grille_resultat_tir(&g, c, 0));
+        assert(g.cases[c.ligne][c.colonne] == CASE_EAU && g.nb_tirs == i + 1);
     }
     assert(grille_pleine(&g) && !case_aleatoire_libre(&g, &c));
     puts("OK : fonctions de la grille de tirs");
@@ -32,6 +40,7 @@ int main(void)
         srand(graine);
         placer_flotte_aleatoire(&g);
         assert(g.est_flotte && g.nb_tirs == 0 && !grille_flotte_coulee(&g));
+        assert(!grille_resultat_tir(&g, (Case){0, 0}, 1));
         int bateaux = 0;
         for (int l = 0; l < TAILLE_GRILLE; l++)
             for (int col = 0; col < TAILLE_GRILLE; col++)

@@ -1,7 +1,7 @@
 /* Serveur BNN V1 : attend un client, puis on joue tour par tour
-   (le client tire, le serveur répond "continue" + son tir, ou "1wins" si sa flotte est coulée). */
+   (le client tire, le serveur renvoie le résultat puis "continue" + son tir ou "1wins"). */
 
-/* Fonctions provisoires du module de jeu (à créer ou renommer par Jonas) :
+/* Fonctions du module de jeu :
    void placer_flotte_aleatoire(Grille *g);  place les 5 bateaux au hasard
    int appliquer_tir(Grille *g, Case c);     1 si touché, 0 si à l'eau
    int grille_flotte_coulee(const Grille *g); 1 si tous les bateaux sont coulés */
@@ -117,13 +117,17 @@ static void jouer_avec_client(int client_socket)
             continue;
         }
 
+        /* Refus des tirs répétés, même si le client ne les filtre pas */
+        if (case_deja_jouee(&bateaux_serveur, case_client)) {
+            if (!envoyer_ligne(client_socket, "erreur")) return;
+            continue;
+        }
+
         case_vers_texte(case_client, texte);
         /* On applique le tir du client sur la flotte du serveur */
-        if (appliquer_tir(&bateaux_serveur, case_client)) {
-            printf("Tir du client : %s, touché !\n", texte);
-        } else {
-            printf("Tir du client : %s, à l'eau.\n", texte);
-        }
+        int touche = appliquer_tir(&bateaux_serveur, case_client); /* Résultat du tir du client */
+        printf("Tir du client : %s, %s\n", texte, touche ? "touché !" : "à l'eau.");
+        if (!envoyer_ligne(client_socket, touche ? "touche" : "eau")) return;
 
         /* Si toute la flotte du serveur est coulée, le client a gagné */
         if (grille_flotte_coulee(&bateaux_serveur)) {
@@ -131,11 +135,6 @@ static void jouer_avec_client(int client_socket)
             if (!envoyer_ligne(client_socket, "1wins")) return;
             puts("Le client a gagné (1wins).");
             return;
-        }
-
-        /* Réinitialisation de la grille du serveur lorsque toutes les cases ont été jouées */
-        if (grille_pleine(&tirs_serveur)) {
-            grille_init(&tirs_serveur);
         }
 
         /* 2) Le serveur choisit une case au hasard pas encore jouée */
@@ -152,7 +151,18 @@ static void jouer_avec_client(int client_socket)
             perror("send");
             return;
         }
-        printf("Tir du serveur : %s\n", texte);
+        /* Le client nous indique si notre tir a touché un bateau */
+        if (!recevoir_ligne(client_socket, message, sizeof(message))) {
+            puts("Connexion fermée avant réception du résultat.");
+            return;
+        }
+        if (strcmp(message, "touche") != 0 && strcmp(message, "eau") != 0) {
+            puts("Résultat du tir invalide.");
+            return;
+        }
+        int touche_serveur = strcmp(message, "touche") == 0; /* Résultat de notre tir */
+        if (!grille_resultat_tir(&tirs_serveur, case_serveur, touche_serveur)) return;
+        printf("Tir du serveur : %s, %s\n", texte, touche_serveur ? "touché !" : "à l'eau.");
 
         /* Affichage des deux grilles à chaque tour */
         grille_afficher(&bateaux_serveur, "Bateaux du serveur");

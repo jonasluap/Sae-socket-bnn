@@ -37,6 +37,9 @@ int case_valide(Case c);
 int case_deja_jouee(const Grille *g, Case c);
 int grille_pleine(const Grille *g);
 int grille_marquer_tir(Grille *g, Case c);
+
+// Enregistre le résultat d'un tir sortant déjà marqué, sans modifier le compteur
+int grille_resultat_tir(Grille *g, Case c, int touche);
 int saisir_case(const Grille *g, Case *c);
 int case_aleatoire_libre(const Grille *g, Case *c);
 

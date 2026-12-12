@@ -39,7 +39,7 @@ void grille_afficher(const Grille *g, const char *titre)
             switch (g->cases[l][col])
             {
                 case CASE_BATEAU: symbole = 'B'; restantes++; break;
-                case CASE_TIREE:
+                case CASE_TIREE: symbole = '?'; break;
                 case CASE_TOUCHEE: symbole = 'X'; break;
                 case CASE_EAU: symbole = 'o'; break;
                 case CASE_VIDE: break;
@@ -51,7 +51,7 @@ void grille_afficher(const Grille *g, const char *titre)
     if (g->est_flotte)
         printf("  B = bateau, X = touché, o = à l'eau, . = vide\n  Cases de bateau restantes : %d / %d\n\n", restantes, NB_CASES_FLOTTE);
     else
-        printf("  Tirs effectués : %d / %d\n\n", g->nb_tirs, NB_CASES);
+        printf("  X = touché, o = à l\'eau, ? = en attente, . = non visé\n  Tirs effectués : %d / %d\n\n", g->nb_tirs, NB_CASES);
 }
 
 // Convertit les coordonnées textuelles en indices de tableau
@@ -128,6 +128,19 @@ int grille_marquer_tir(Grille *g, Case c)
     if (g->est_flotte || !case_valide(c) || case_deja_jouee(g, c)) return 0;
     g->cases[c.ligne][c.colonne] = CASE_TIREE;
     g->nb_tirs++;
+    return 1;
+}
+
+// Remplace l'état en attente par le résultat reçu de l'adversaire
+int grille_resultat_tir(Grille *g, Case c, int touche)
+{
+    if (g->est_flotte || !case_valide(c) || (touche != 0 && touche != 1))
+        return 0;
+    EtatCase *etat = &g->cases[c.ligne][c.colonne]; // Adresse de la case tirée
+    EtatCase resultat = touche ? CASE_TOUCHEE : CASE_EAU; // Résultat du tir
+    if (*etat == resultat) return 1; // Un résultat identique ne change rien
+    if (*etat != CASE_TIREE) return 0; // Aucun tir en attente sur cette case
+    *etat = resultat;
     return 1;
 }
 
