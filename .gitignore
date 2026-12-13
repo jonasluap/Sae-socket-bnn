@@ -1,2 +1,8 @@
-jeu/test_jeu
-jeu/test_jeu.exe
+/client_v[0-9]*
+/serveur_v[0-9]*
+/bnn_serveur_v0
+/jeux/test_jeu
+/jeux/test_jeu.exe
+*.o
+__pycache__/
+*.pyc
