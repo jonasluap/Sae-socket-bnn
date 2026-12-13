@@ -73,3 +73,12 @@ compile aussi les versions précédentes et le client V3 s'il existe.
 Les envois aux spectateurs ne bloquent pas le jeu ; un observateur trop lent
 est déconnecté. Les grilles publiques ne contiennent que les résultats connus
 de l'arbitre, qui fait toujours confiance aux réponses des deux joueurs comme en V2.
+
+## Tests automatiques
+
+`make test-v3` lance les tests unitaires du module partagé et `tests/test_v3.py`,
+qui vérifie le serveur V3 avec des clients TCP de simulation. Le test démarre
+son propre serveur sur un port libre, sans utiliser le port 5000. Il vérifie
+les spectateurs simultanés et tardifs, les départs, les deux victoires, la
+reconnexion, les messages invalides et la limite de 32 spectateurs. Le test
+du véritable client V3 sera à compléter après son développement.

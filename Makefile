@@ -24,8 +24,11 @@ client_v3: BNN_client_V3.c jeux/bnn_jeu.c jeux/bnn_jeu.h
 test:
 	$(MAKE) -C jeux test
 
+test-v3: serveur_v3 test
+	python3 tests/test_v3.py
+
 clean:
 	rm -f client_v1 serveur_v1 client_v2 serveur_v2 client_v3 serveur_v3
 	$(MAKE) -C jeux clean
 
-.PHONY: all test clean
+.PHONY: all test test-v3 clean
