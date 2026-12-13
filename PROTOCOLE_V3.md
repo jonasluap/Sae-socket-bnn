@@ -35,10 +35,10 @@ le serveur diffuse le tir confirmé et le tour. Après une victoire ou un abando
 les spectateurs reçoivent le message final et la connexion est fermée.
 Une nouvelle partie débute avec deux nouvelles connexions joueurs.
 
-## Implémentation du client V3 (à faire)
+## Implémentation du client V3
 
-Reprendre BNN_client_V2.c. Ajouter le rôle 3 à attendre_debut(), puis séparer
-le main avant le placement de flotte :
+Le fichier BNN_client_V3.c reprend BNN_client_V2.c et reconnaît le rôle 3 dans
+attendre_debut(). Le main sépare les rôles avant le placement de flotte :
 - Joueurs 1 et 2 : cycle V2 inchangé
 - Spectateur 3 : initialiser deux Grille de tirs vides, recevoir les lignes et
   ne jamais appeler saisir_case(), placer_flotte_aleatoire() ou appliquer_tir()
@@ -47,9 +47,9 @@ le main avant le placement de flotte :
   où touche vaut 1 pour touche et 0 pour eau ; afficher les deux grilles
 - `tour` : afficher le tireur courant ; `1wins`, `2wins`, `abandon` : afficher
   le bilan et sortir proprement
-- Pour quitter, fermer la socket (Ctrl+C fonctionne) ; envoyer q est également
-  possible. Toute donnée reçue d'un spectateur entraîne son retrait, sans effet
-  sur les joueurs. Un spectateur ne peut pas devenir joueur en cours de partie.
+- Le client spectateur quitte avec Ctrl+C (il ne lit pas le clavier et ne transmet
+  aucun message). Le serveur accepte aussi la fermeture ou l'envoi de q par un
+  client de test. Un spectateur ne peut pas devenir joueur en cours de partie.
 
 Exemple : les deux premiers clients jouent comme en V2, un troisième se connecte
 après un premier tir et reçoit :
@@ -64,8 +64,9 @@ tour 1
 ## Compilation
 
 `make serveur_v3`, puis `./serveur_v3` (port 5000) ou `./serveur_v3 0` (port libre).
-`make client_v3` lorsque BNN_client_V3.c est disponible. La cible `make`
-compile aussi les versions précédentes et le client V3 s'il existe.
+`make client_v3` compile le client V3. La cible `make` compile aussi les versions
+précédentes. Lancer `./client_v3 127.0.0.1 5000` au moins trois fois : les deux
+premiers clients jouent, les suivants observent.
 
 ## Limites
 
