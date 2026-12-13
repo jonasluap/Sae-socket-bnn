@@ -1,3 +1,7 @@
+# Branche historique v0-integration
+
+Cette branche conserve une étape de travail antérieure à la V0 finale. Pour jouer avec la version aboutie, utiliser [v0](https://github.com/jonasluap/Sae-socket-bnn/tree/v0). Les ressources communes se trouvent dans [main](https://github.com/jonasluap/Sae-socket-bnn/tree/main). L'[état original intégral](https://github.com/jonasluap/Sae-socket-bnn/tree/6dac19a9d7c5c71043eefdc7970574baa5eca97c) reste conservé dans l'historique et dans la branche d'archive.
+
 # Bataille Navale Net - V0
 
 Client et serveur TCP en C avec le module de jeu partagé `jeux/bnn_jeu.c`.
