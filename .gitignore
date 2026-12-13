@@ -4,3 +4,5 @@
 *.o
 /client_v2
 /serveur_v2
+/client_v3
+/serveur_v3
