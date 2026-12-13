@@ -8,7 +8,7 @@ l'arbitre V2. Les clients supplémentaires deviennent spectateurs de la partie
 en cours, sans message d'inscription à envoyer. Le serveur accepte les
 spectateurs pendant les tours grâce à `poll()`.
 
-Le protocole des deux joueurs reste identique à PROTOCOLE_V2.md. Un client V2
+Le protocole des deux joueurs reste identique au [protocole V2](https://github.com/jonasluap/Sae-socket-bnn/blob/v2/PROTOCOLE_V2.md). Un client V2
 peut donc servir à tester les rôles joueur 1 et joueur 2.
 
 ## Messages dédiés aux spectateurs
@@ -37,7 +37,7 @@ Une nouvelle partie débute avec deux nouvelles connexions joueurs.
 
 ## Implémentation du client V3
 
-Le fichier BNN_client_V3.c reprend BNN_client_V2.c et reconnaît le rôle 3 dans
+Le fichier BNN_client_V3.c reprend le [client V2](https://github.com/jonasluap/Sae-socket-bnn/blob/v2/BNN_client_V2.c) et reconnaît le rôle 3 dans
 attendre_debut(). Le main sépare les rôles avant le placement de flotte :
 - Joueurs 1 et 2 : cycle V2 inchangé
 - Spectateur 3 : initialiser deux Grille de tirs vides, recevoir les lignes et
@@ -64,8 +64,7 @@ tour 1
 ## Compilation
 
 `make serveur_v3`, puis `./serveur_v3` (port 5000) ou `./serveur_v3 0` (port libre).
-`make client_v3` compile le client V3. La cible `make` compile aussi les versions
-précédentes. Lancer `./client_v3 127.0.0.1 5000` au moins trois fois : les deux
+`make client_v3` compile le client V3. La cible `make` compile uniquement les deux programmes V3. Lancer `./client_v3 127.0.0.1 5000` au moins trois fois : les deux
 premiers clients jouent, les suivants observent.
 
 ## Limites
