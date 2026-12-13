@@ -78,7 +78,7 @@ puis ferme les deux connexions.
 
 ## Compatibilité
 
-Le client V2 traite un `start` sans numéro comme `start 1`. Il peut donc aussi jouer contre le serveur V1,
+Le client V2 traite un `start` sans numéro comme `start 1`. Il peut donc aussi jouer contre le [serveur V1](https://github.com/jonasluap/Sae-socket-bnn/tree/v1), compilé séparément,
 qui utilise exactement les mêmes échanges pour le joueur 1.
 
 ## Port d'écoute
