@@ -20,3 +20,7 @@ Choisir une case de A1 à J10. Taper `q` pour quitter. La V0 ne gère ni bateaux
 ## Protocole
 
 Chaque message est une ligne terminée par `\n` (sans envoyer `\0`). Le serveur envoie `start`, puis répond à chaque coordonnée par une coordonnée. `q` ferme volontairement la session et `erreur` signale un tir invalide. Aucun message de fin de partie n'est envoyé lorsque les grilles sont pleines.
+
+## Ressources communes
+
+Les consignes, le cours, le TP et les exemples fournis sont dans la [branche main](https://github.com/jonasluap/Sae-socket-bnn/tree/main). Les autres versions restent accessibles dans leurs branches respectives.
