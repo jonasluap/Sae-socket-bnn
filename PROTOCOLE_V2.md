@@ -80,3 +80,9 @@ puis ferme les deux connexions.
 
 Le client V2 traite un `start` sans numéro comme `start 1`. Il peut donc aussi jouer contre le serveur V1,
 qui utilise exactement les mêmes échanges pour le joueur 1.
+
+## Port d'écoute
+
+`./serveur_v2` utilise toujours le port 5000 par défaut. `./serveur_v2 5001` choisit un port explicite et `./serveur_v2 0` demande au système un port libre. Le port réellement attribué est affiché dès le démarrage. Cela permet d'exécuter des tests sans arrêter un serveur déjà en cours.
+
+Les clients utilisent une graine issue de `/dev/urandom` sous Linux (secours : heure et PID) pour éviter les placements identiques dus à une initialisation dans la même seconde.

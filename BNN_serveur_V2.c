@@ -214,8 +214,26 @@ static int attendre_second(int ecoute, int premier)
     }
 }
 
-int main(void)
+int main(int argc, char *argv[])
 {
+    long port = PORT; // Port par défaut, 0 laisse le système choisir un port libre
+    if (argc > 2)
+    {
+        fprintf(stderr, "Usage : %s [PORT]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+    if (argc == 2)
+    {
+        char *finPort; // Premier caractère non converti
+        errno = 0;
+        port = strtol(argv[1], &finPort, 10);
+        if (errno != 0 || finPort == argv[1] || *finPort != '\0' || port < 0 || port > 65535)
+        {
+            fprintf(stderr, "Port invalide (0 à 65535)\n");
+            return EXIT_FAILURE;
+        }
+    }
+
     int ecoute; // Descripteur de la socket d'écoute
     int opt = 1; // Activation de SO_REUSEADDR
     int clients[NB_JOUEURS]; // Sockets de dialogue des joueurs 1 et 2
@@ -237,7 +255,7 @@ int main(void)
 
     memset(&adresse, 0, sizeof(adresse));
     adresse.sin_family = AF_INET;
-    adresse.sin_port = htons(PORT);
+    adresse.sin_port = htons((unsigned short)port);
     adresse.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(ecoute, (struct sockaddr *)&adresse, sizeof(adresse)) < 0 ||
         listen(ecoute, 5) < 0)
@@ -246,7 +264,16 @@ int main(void)
         close(ecoute);
         return EXIT_FAILURE;
     }
-    printf("Serveur BNN V2 en écoute sur le port %d\n", PORT);
+    // Récupération du port réellement attribué, notamment lorsque port vaut 0
+    socklen_t taille_adresse = sizeof(adresse);
+    if (getsockname(ecoute, (struct sockaddr *)&adresse, &taille_adresse) < 0)
+    {
+        perror("getsockname");
+        close(ecoute);
+        return EXIT_FAILURE;
+    }
+    printf("Serveur BNN V2 en écoute sur le port %u\n", (unsigned int)ntohs(adresse.sin_port));
+    fflush(stdout); // Permet au script de test de lire immédiatement le port
 
     // Une partie à la fois : retour à accept après chaque victoire ou abandon
     while (1)

@@ -3,13 +3,23 @@
 #include <string.h>
 #include <ctype.h>
 #include <time.h>
+#include <unistd.h> // getpid()
 #include "bnn_jeu.h"
 
 #define LG_SAISIE 64 // Taille du tampon de saisie clavier
 
 void jeu_init_aleatoire(void)
 {
-    srand((unsigned int)time(NULL));
+    unsigned int graine = (unsigned int)time(NULL) ^ (unsigned int)getpid(); // Solution de secours
+    FILE *source = fopen("/dev/urandom", "rb"); // Source aléatoire du système sous Linux
+    if (source != NULL)
+    {
+        unsigned int alea; // Graine issue du système
+        if (fread(&alea, sizeof(alea), 1, source) == 1)
+            graine = alea;
+        fclose(source);
+    }
+    srand(graine);
 }
 
 // Initialise une grille de tirs vide
