@@ -81,5 +81,8 @@ de l'arbitre, qui fait toujours confiance aux réponses des deux joueurs comme e
 qui vérifie le serveur V3 avec des clients TCP de simulation. Le test démarre
 son propre serveur sur un port libre, sans utiliser le port 5000. Il vérifie
 les spectateurs simultanés et tardifs, les départs, les deux victoires, la
-reconnexion, les messages invalides et la limite de 32 spectateurs. Le test
-du véritable client V3 sera à compléter après son développement.
+reconnexion, les messages invalides et la limite de 32 spectateurs. Trois
+scénarios supplémentaires utilisent le véritable client C : victoire de chaque
+joueur avec deux spectateurs (dont un retardataire), et abandon observé.
+Le script couvre donc huit scénarios réseau et vérifie aussi que le spectateur
+ne place aucune flotte et n'affiche aucun menu de tir.

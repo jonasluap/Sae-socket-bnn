@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests réseau du serveur V3 avec des clients TCP de simulation."""
 import contextlib
+import os
 import re
 import select
 import socket
@@ -187,8 +188,123 @@ def test_capacite(port):
         j2.closed()
 
 
+
+class ClientC:
+    """Véritable client V3, piloté via son entrée et son journal."""
+    def __init__(self, port, pile):
+        self.log = pile.enter_context(tempfile.TemporaryFile())
+        self.proc = subprocess.Popen(
+            [str(ROOT / "client_v3"), "127.0.0.1", str(port)],
+            cwd=ROOT, stdin=subprocess.PIPE, stdout=self.log,
+            stderr=subprocess.STDOUT)
+        self.position = 0
+        pile.callback(self.close)
+
+    def journal(self):
+        return os.pread(self.log.fileno(), os.fstat(self.log.fileno()).st_size, 0).decode("utf-8", errors="replace")
+
+    def wait_text(self, texte):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            journal = self.journal()
+            pos = journal.find(texte, self.position)
+            if pos >= 0:
+                debut = self.position
+                self.position = pos + len(texte)
+                return journal[debut:self.position]
+            if self.proc.poll() is not None:
+                break
+            time.sleep(0.01)
+        raise AssertionError(f"Client C : texte absent {texte!r}\n{self.journal()[-2500:]}")
+
+    def send(self, texte):
+        self.proc.stdin.write((texte + "\n").encode("ascii"))
+        self.proc.stdin.flush()
+
+    def flotte(self):
+        self.wait_text("Mes bateaux")
+        grille = self.wait_text("Cases de bateau restantes : 17 / 17")
+        lignes = re.findall(r"^\s*([A-J])\s+((?:[B.]\s+){9}[B.])\s*$", grille, re.M)
+        assert [l for l, _ in lignes] == list("ABCDEFGHIJ"), "Grille initiale illisible"
+        cases = [f"{l}{i}" for l, ligne in lignes
+                 for i, v in enumerate(ligne.split(), 1) if v == "B"]
+        assert len(cases) == 17, "Flotte incorrecte"
+        return cases
+
+    def close(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait(timeout=3)
+        self.proc.stdin.close()
+
+
+def test_clients_c(port, gagnant):
+    # Deux vrais joueurs et deux vrais spectateurs, dont un arrivé après le premier tir
+    with contextlib.ExitStack() as pile:
+        j1 = ClientC(port, pile)
+        j1.wait_text("En attente d'un adversaire")
+        j2 = ClientC(port, pile)
+        j1.wait_text("vous êtes le joueur 1")
+        j2.wait_text("vous êtes le joueur 2")
+        joueurs = [j1, j2]
+        flottes = [j1.flotte(), j2.flotte()]
+
+        sp = ClientC(port, pile)
+        sp.wait_text("Vous êtes spectateur (rôle 3)")
+        sp.wait_text("Tour du joueur 1")
+        specs = [sp]
+        plans = [
+            iter(flottes[1] if gagnant == 1 else [c for c in CASES if c not in flottes[1]]),
+            iter(flottes[0] if gagnant == 2 else [c for c in CASES if c not in flottes[0]]),
+        ]
+        for tour in range(1, 18):
+            for i, client in enumerate(joueurs):
+                client.wait_text("Votre tir (ex : B7, q pour quitter) : ")
+                coord = next(plans[i])
+                resultat = "touché !" if i + 1 == gagnant else "à l'eau."
+                client.send(coord)
+                client.wait_text(f"Votre tir en {coord} : {resultat}")
+                event = f"Joueur {i + 1} tire en {coord} : {resultat}"
+                for observateur in specs:
+                    observateur.wait_text(event)
+                if tour == 1 and i == 0:
+                    retard = ClientC(port, pile)
+                    retard.wait_text("Vous êtes spectateur (rôle 3)")
+                    retard.wait_text(event)
+                    retard.wait_text("État initial reçu.")
+                    retard.wait_text("Tour du joueur 2")
+                    specs.append(retard)
+                if tour == 17 and i + 1 == gagnant:
+                    client.wait_text(f"Vous avez gagné ! ({gagnant}wins)")
+                    perdant = joueurs[1 - i]
+                    perdant.wait_text("Cases de bateau restantes : 0 / 17")
+                    perdant.wait_text(f"Votre flotte est coulée, l'adversaire a gagné. ({gagnant}wins)")
+                    for observateur in specs:
+                        observateur.wait_text(f"Le joueur {gagnant} a gagné ! ({gagnant}wins)")
+                        observateur.wait_text(f"Joueur {gagnant} : 17 / 17 touches")
+                        journal = observateur.journal()
+                        assert "Votre tir (ex" not in journal, "Un spectateur ne doit pas jouer"
+                        assert "Mes bateaux" not in journal, "Un spectateur ne doit pas placer de flotte"
+                    for p in joueurs + specs:
+                        assert p.proc.wait(timeout=5) == 0, "Code de sortie client non nul"
+                    return
+        raise AssertionError("Partie non terminée")
+
+
+def test_abandon_client_c(port):
+    # L'observateur C doit se terminer normalement quand un joueur quitte
+    with contextlib.ExitStack() as pile:
+        j1, j2 = players(port, pile)
+        sp = ClientC(port, pile)
+        sp.wait_text("Tour du joueur 1")
+        j1.send("q")
+        j2.expect("abandon")
+        sp.wait_text("Partie interrompue (abandon d'un joueur).")
+        assert sp.proc.wait(timeout=5) == 0, "Code de sortie spectateur non nul"
+
+
 def main():
-    subprocess.run(["make", "serveur_v3"], cwd=ROOT, check=True)
+    subprocess.run(["make", "serveur_v3", "client_v3"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as tmp:
         chemin_log = Path(tmp) / "serveur.log"
         with chemin_log.open("wb") as sortie:
@@ -216,6 +332,9 @@ def main():
                 ("Victoire J2 et annonce aux spectateurs", lambda p: test_victoire(p, 2)),
                 ("Déconnexions et nouvelle partie", test_depart),
                 ("32 spectateurs, refus du 33e et réutilisation d'une place", test_capacite),
+                ("Vrais clients C : victoire J1 et deux spectateurs", lambda p: test_clients_c(p, 1)),
+                ("Vrais clients C : victoire J2 et deux spectateurs", lambda p: test_clients_c(p, 2)),
+                ("Vrai spectateur C : abandon", test_abandon_client_c),
             ]
             for nom, scenario in scenarios:
                 scenario(port)
