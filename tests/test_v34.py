@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Tests réseau du serveur V3 avec des clients TCP de simulation."""
+"""Tests réseau du serveur V34 avec des clients TCP de simulation."""
 import contextlib
 import os
 import re
 import select
+import signal
 import socket
 import subprocess
 import tempfile
@@ -87,16 +88,16 @@ def shot(players_, specs, joueur, coord, result, tour_suivant, fragment=False):
         sp.expect(f"tour {tour_suivant}")
 
 
-def test_observation(port):
+def test_observation(port, port_spec):
     with contextlib.ExitStack() as pile:
         j1, j2 = players(port, pile)
-        s1 = spectator(port, pile)
-        s2 = spectator(port, pile)
+        s1 = spectator(port_spec, pile)
+        s2 = spectator(port_spec, pile)
         j1.send("K1")
         j1.expect("erreur")
         s1.silent()
         shot((j1, j2), (s1, s2), 1, "B7", "touche", 2, fragment=True)
-        s3 = spectator(port, pile, ["tir 1 B7 touche"], 2)
+        s3 = spectator(port_spec, pile, ["tir 1 B7 touche"], 2)
         s1.send("q")
         s1.closed()
         s2.send("A9")  # Un spectateur ne peut pas jouer
@@ -109,7 +110,7 @@ def test_observation(port):
         # Connexion pendant l'attente du résultat du tir
         j1.send("C5")
         j2.expect("continue C5")
-        s4 = spectator(port, pile, ["tir 1 B7 touche", "tir 2 B7 eau"], 1)
+        s4 = spectator(port_spec, pile, ["tir 1 B7 touche", "tir 2 B7 eau"], 1)
         j2.send("eau")
         j1.expect("eau")
         for sp in (s3, s4):
@@ -124,10 +125,10 @@ def test_observation(port):
         j2.closed()
 
 
-def test_victoire(port, gagnant):
+def test_victoire(port, port_spec, gagnant):
     with contextlib.ExitStack() as pile:
         j = players(port, pile)
-        sp = spectator(port, pile)
+        sp = spectator(port_spec, pile)
         touches = [0, 0]
         tirs = [0, 0]
         joueur = 1
@@ -150,16 +151,16 @@ def test_victoire(port, gagnant):
             joueur = 3 - joueur
 
 
-def test_depart(port):
+def test_depart(port, port_spec):
     with contextlib.ExitStack() as pile:
         # Un premier joueur peut partir avant que son adversaire arrive
         premier = Peer(port, pile)
         premier.expect("attente")
         premier.sock.close()
         j1, j2 = players(port, pile)
-        sp = spectator(port, pile)
+        sp = spectator(port_spec, pile)
         sp.sock.close()
-        autre = spectator(port, pile)
+        autre = spectator(port_spec, pile)
         # J2 part alors que l'arbitre attend J1
         j2.sock.close()
         j1.expect("abandon")
@@ -168,16 +169,16 @@ def test_depart(port):
         j1.closed()
 
 
-def test_capacite(port):
+def test_capacite(port, port_spec):
     with contextlib.ExitStack() as pile:
         j1, j2 = players(port, pile)
-        specs = [spectator(port, pile) for _ in range(32)]
-        refuse = Peer(port, pile)
+        specs = [spectator(port_spec, pile) for _ in range(32)]
+        refuse = Peer(port_spec, pile)
         refuse.expect("complet")
         refuse.closed()
         specs[0].send("q")
         specs[0].closed()
-        specs[0] = spectator(port, pile)
+        specs[0] = spectator(port_spec, pile)
         shot((j1, j2), specs, 1, "A1", "eau", 2)
         j2.send("q")
         j1.expect("abandon")
@@ -190,11 +191,11 @@ def test_capacite(port):
 
 
 class ClientC:
-    """Véritable client V3, piloté via son entrée et son journal."""
+    """Véritable client V34, piloté via son entrée et son journal."""
     def __init__(self, port, pile):
         self.log = pile.enter_context(tempfile.TemporaryFile())
         self.proc = subprocess.Popen(
-            [str(ROOT / "client_v3"), "127.0.0.1", str(port)],
+            [str(ROOT / "client_v34"), "127.0.0.1", str(port)],
             cwd=ROOT, stdin=subprocess.PIPE, stdout=self.log,
             stderr=subprocess.STDOUT)
         self.position = 0
@@ -238,7 +239,7 @@ class ClientC:
         self.proc.stdin.close()
 
 
-def test_clients_c(port, gagnant):
+def test_clients_c(port, port_spec, gagnant):
     # Deux vrais joueurs et deux vrais spectateurs, dont un arrivé après le premier tir
     with contextlib.ExitStack() as pile:
         j1 = ClientC(port, pile)
@@ -249,7 +250,7 @@ def test_clients_c(port, gagnant):
         joueurs = [j1, j2]
         flottes = [j1.flotte(), j2.flotte()]
 
-        sp = ClientC(port, pile)
+        sp = ClientC(port_spec, pile)
         sp.wait_text("Vous êtes spectateur (rôle 3)")
         sp.wait_text("Tour du joueur 1")
         specs = [sp]
@@ -268,7 +269,7 @@ def test_clients_c(port, gagnant):
                 for observateur in specs:
                     observateur.wait_text(event)
                 if tour == 1 and i == 0:
-                    retard = ClientC(port, pile)
+                    retard = ClientC(port_spec, pile)
                     retard.wait_text("Vous êtes spectateur (rôle 3)")
                     retard.wait_text(event)
                     retard.wait_text("État initial reçu.")
@@ -291,11 +292,11 @@ def test_clients_c(port, gagnant):
         raise AssertionError("Partie non terminée")
 
 
-def test_abandon_client_c(port):
+def test_abandon_client_c(port, port_spec):
     # L'observateur C doit se terminer normalement quand un joueur quitte
     with contextlib.ExitStack() as pile:
         j1, j2 = players(port, pile)
-        sp = ClientC(port, pile)
+        sp = ClientC(port_spec, pile)
         sp.wait_text("Tour du joueur 1")
         j1.send("q")
         j2.expect("abandon")
@@ -303,54 +304,201 @@ def test_abandon_client_c(port):
         assert sp.proc.wait(timeout=5) == 0, "Code de sortie spectateur non nul"
 
 
+
+def enfants(proc):
+    """Liste Linux des fils du serveur, y compris les zombies non récupérés."""
+    return Path(f"/proc/{proc.pid}/task/{proc.pid}/children").read_text().split()
+
+
+def attendre_fin_fils(proc):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if not enfants(proc):
+            return
+        time.sleep(0.02)
+    raise AssertionError(f"Processus fils non récupérés : {enfants(proc)}")
+
+
+def test_inactive(port, ports):
+    with contextlib.ExitStack() as pile:
+        for ps in ports:
+            sp = Peer(ps, pile)
+            sp.expect("indisponible")
+            sp.closed()
+        premier = Peer(port, pile)
+        premier.expect("attente")
+        sp = Peer(ports[0], pile)
+        sp.expect("indisponible")
+        sp.closed()
+        # Le vrai client affiche aussi le refus et se termine
+        c = ClientC(ports[1], pile)
+        c.wait_text("Cette partie n'est pas encore active")
+        assert c.proc.wait(timeout=5) != 0
+        j2 = Peer(port, pile)
+        premier.expect("start 1")
+        j2.expect("start 2")
+        sp = spectator(ports[0], pile)
+        premier.send("q")
+        j2.expect("abandon")
+        sp.expect("abandon")
+        sp.closed()
+        premier.closed()
+        j2.closed()
+
+
+def test_simultanees(port, ports):
+    with contextlib.ExitStack() as pile:
+        a = players(port, pile)
+        b = players(port, pile)
+        sa = spectator(ports[0], pile)
+        sb = spectator(ports[1], pile)
+
+        # A attend un résultat, B avance indépendamment
+        a[0].send("B7")
+        a[1].expect("continue B7")
+        shot(b, (sb,), 1, "J10", "eau", 2)
+        sa.silent()
+        a[1].send("touche")
+        a[0].expect("touche")
+        sa.expect("tir 1 B7 touche")
+        sa.expect("tour 2")
+        sb.silent()
+        b[0].silent()
+        retard = spectator(ports[0], pile, ["tir 1 B7 touche"], 2)
+
+        # Gagner A alors que B reste active ; B ne reçoit aucun message de A
+        coordonnees = [x for x in CASES if x != "B7"]
+        for i in range(16):
+            shot(a, (sa, retard), 2, CASES[i], "eau", 1)
+            shot(a, (sa, retard), 1, coordonnees[i], "touche", 0 if i == 15 else 2)
+        a[1].send("1wins")
+        a[0].expect("1wins")
+        for sp in (sa, retard):
+            sp.expect("1wins")
+            sp.closed()
+        for p in a:
+            p.closed()
+        sb.silent()
+        shot(b, (sb,), 2, "A2", "touche", 1)
+        # Attendre la récupération de la place A sans redémarrer
+        time.sleep(0.25)
+        c = players(port, pile)
+        sc = spectator(ports[0], pile)
+        shot(c, (sc,), 1, "B7", "eau", 2)  # La grille a été remise à zéro
+        b[1].sock.close()  # Déconnexion hors tour dans B
+        b[0].expect("abandon")
+        sb.expect("abandon")
+        sb.closed()
+        shot(c, (sc,), 2, "C3", "touche", 1)
+        c[0].send("q")
+        c[1].expect("abandon")
+        sc.expect("abandon")
+        sc.closed()
+
+
+def test_huit_parties(port, ports):
+    with contextlib.ExitStack() as pile:
+        parties = [players(port, pile) for _ in ports]
+        specs = [spectator(ps, pile) for ps in ports]
+        refuse = Peer(port, pile)
+        refuse.expect("complet")
+        refuse.closed()
+        for i, j in enumerate(parties):
+            shot(j, (specs[i],), 1, CASES[i], "eau", 2)
+        for sp in specs:
+            sp.silent()
+        # La troisième place est libérée et réutilisée même si les sept autres jouent
+        parties[2][1].send("q")
+        parties[2][0].expect("abandon")
+        specs[2].expect("abandon")
+        specs[2].closed()
+        for j in parties[2]:
+            j.closed()
+        time.sleep(0.25)
+        parties[2] = players(port, pile)
+        specs[2] = spectator(ports[2], pile)
+        shot(parties[2], (specs[2],), 1, CASES[2], "touche", 2)
+        for j, sp in zip(parties, specs):
+            j[1].send("q")
+            j[0].expect("abandon")
+            sp.expect("abandon")
+            sp.closed()
+
+
+def test_arret(proc, port, ports):
+    with contextlib.ExitStack() as pile:
+        a = players(port, pile)
+        b = players(port, pile)
+        sp = spectator(ports[0], pile)
+        pids = enfants(proc)
+        assert len(pids) == 2, f"Deux fils attendus : {pids}"
+        proc.terminate()
+        assert proc.wait(timeout=5) == 0, "Arrêt du père en erreur"
+        for pid in pids:
+            assert not Path(f"/proc/{pid}").exists(), f"Fils non récupéré : {pid}"
+        for p in (*a, *b, sp):
+            p.closed()
+
+
 def main():
-    subprocess.run(["make", "serveur_v3", "client_v3"], cwd=ROOT, check=True)
+    subprocess.run(["make", "serveur_v34", "client_v34"], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory() as tmp:
         chemin_log = Path(tmp) / "serveur.log"
         with chemin_log.open("wb") as sortie:
-            proc = subprocess.Popen([str(ROOT / "serveur_v3"), "0"], cwd=ROOT,
-                                    stdout=sortie, stderr=subprocess.STDOUT)
+            proc = subprocess.Popen([str(ROOT / "serveur_v34"), "0"], cwd=ROOT,
+                                    stdout=sortie, stderr=subprocess.STDOUT,
+                                    start_new_session=True)
         try:
-            # Port réservé directement par le serveur, sans course entre bind
-            port = None
             deadline = time.monotonic() + 5
+            port = None
+            ports = {}
             while time.monotonic() < deadline:
                 if proc.poll() is not None:
                     raise RuntimeError("Le serveur s'est arrêté au démarrage")
                 data = chemin_log.read_text(encoding="utf-8", errors="replace")
                 match = re.search(r"en écoute sur le port (\d+)", data)
-                if match:
+                ports = {int(n): int(p) for n, p in
+                         re.findall(r"Spectateurs de la partie (\d+) : port (\d+)", data)}
+                if match and len(ports) == 8:
                     port = int(match.group(1))
                     break
                 time.sleep(0.03)
             if not port:
-                raise RuntimeError("Port d'écoute non trouvé")
-            print(f"Serveur de test V3 : port {port}", flush=True)
+                raise RuntimeError("Ports d'écoute non trouvés")
+            ports = [ports[i] for i in range(1, 9)]
+            print(f"Serveur de test V34 : joueurs {port}, spectateurs {ports}", flush=True)
             scenarios = [
-                ("Spectateurs multiples, retardataires, tir fragmenté, invalides, départ", test_observation),
-                ("Victoire J1 et annonce aux spectateurs", lambda p: test_victoire(p, 1)),
-                ("Victoire J2 et annonce aux spectateurs", lambda p: test_victoire(p, 2)),
-                ("Déconnexions et nouvelle partie", test_depart),
-                ("32 spectateurs, refus du 33e et réutilisation d'une place", test_capacite),
-                ("Vrais clients C : victoire J1 et deux spectateurs", lambda p: test_clients_c(p, 1)),
-                ("Vrais clients C : victoire J2 et deux spectateurs", lambda p: test_clients_c(p, 2)),
-                ("Vrai spectateur C : abandon", test_abandon_client_c),
+                ("Places inactives, refus explicite et démarrage", lambda: test_inactive(port, ports)),
+                ("Spectateurs multiples, retardataires, fragmentation et invalides", lambda: test_observation(port, ports[0])),
+                ("Victoire J1", lambda: test_victoire(port, ports[0], 1)),
+                ("Victoire J2", lambda: test_victoire(port, ports[0], 2)),
+                ("Déconnexions et nouvelle partie", lambda: test_depart(port, ports[0])),
+                ("32 spectateurs et réutilisation d'une place", lambda: test_capacite(port, ports[0])),
+                ("Vrais clients C : victoire J1 et deux spectateurs", lambda: test_clients_c(port, ports[0], 1)),
+                ("Vrais clients C : victoire J2 et deux spectateurs", lambda: test_clients_c(port, ports[0], 2)),
+                ("Vrai spectateur C : abandon", lambda: test_abandon_client_c(port, ports[0])),
+                ("Deux parties simultanées : isolation, victoire, abandon et réutilisation", lambda: test_simultanees(port, ports)),
+                ("Huit parties, saturation et réutilisation", lambda: test_huit_parties(port, ports)),
             ]
             for nom, scenario in scenarios:
-                scenario(port)
-                print(f"[OK] {nom}", flush=True)
-            print(f"BILAN V3 : {len(scenarios)}/{len(scenarios)} scénarios réussis")
+                scenario()
+                attendre_fin_fils(proc)
+                print(f"[OK] {nom} (fils récupérés)", flush=True)
+            test_arret(proc, port, ports)
+            print("[OK] Arrêt du père avec deux parties actives et récupération des fils")
+            print(f"BILAN V34 : {len(scenarios)+1}/{len(scenarios)+1} scénarios réussis")
         except Exception:
             print("--- Journal du serveur ---")
             print(chemin_log.read_text(encoding="utf-8", errors="replace"))
             raise
         finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
 
 
 if __name__ == "__main__":
