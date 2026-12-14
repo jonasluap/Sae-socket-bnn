@@ -20,3 +20,5 @@ Clients : `./client_v3 127.0.0.1 5000`. Les deux premiers jouent, les suivants o
 [Protocole V3](PROTOCOLE_V3.md) · [Module de jeu](jeux/README.md) · [Consignes et ressources communes](https://github.com/jonasluap/Sae-socket-bnn/tree/main).
 
 Les autres versions sont conservées dans leurs branches respectives.
+
+[Organigramme des communications V3](BNN_organigramme_V3.pdf)
