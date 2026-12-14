@@ -19,4 +19,6 @@ Lancer quatre clients sur `127.0.0.1 5000` pour former deux parties. Puis lancer
 
 [Protocole V34](PROTOCOLE_V34.md) · [Module de jeu](jeux/README.md) · [Ressources communes](https://github.com/jonasluap/Sae-socket-bnn/tree/main)
 
-[Organigramme de communication V34 (PDF)](Organigramme_V34.pdf)
+[Organigramme de communication V34 (PDF)](BNN_organigramme_V34.pdf)
+
+Pour jouer depuis un autre ordinateur, utiliser l'adresse IPv4 réelle du serveur (`hostname -I`), et non `127.0.0.1`. Le réseau doit autoriser les échanges entre appareils.
