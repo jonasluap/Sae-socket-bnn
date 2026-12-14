@@ -20,3 +20,7 @@ Deux terminaux joueurs : `./client_v2 127.0.0.1 5000`.
 [Protocole V2](PROTOCOLE_V2.md) · [Module de jeu](jeux/README.md) · [Consignes et ressources communes](https://github.com/jonasluap/Sae-socket-bnn/tree/main).
 
 Les autres versions sont conservées dans leurs branches respectives.
+
+## Validation réseau
+
+`make test-v2` exécute les tests unitaires et les six scénarios TCP, sur un port libre.
