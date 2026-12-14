@@ -20,3 +20,7 @@ Voir [le module de jeu et le protocole V1](jeux/README.md).
 ## Ressources communes
 
 Les consignes, le cours, le TP et les exemples fournis sont dans la [branche main](https://github.com/jonasluap/Sae-socket-bnn/tree/main). Les autres versions restent accessibles dans leurs branches respectives.
+
+## Validation réseau
+
+`make test-v1` exécute les tests du jeu et les tests TCP. `./serveur_v1 0` sélectionne un port libre. Le serveur valide `2wins` seulement après 17 touches confirmées.
