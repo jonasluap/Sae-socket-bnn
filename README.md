@@ -12,7 +12,7 @@ Chaque version possède sa propre branche autonome, ses sources, son module de j
 | [v1](https://github.com/jonasluap/Sae-socket-bnn/tree/v1) | Bateaux, résultats des tirs et conditions de victoire |
 | [v2](https://github.com/jonasluap/Sae-socket-bnn/tree/v2) | Deux clients joueurs et serveur arbitre |
 | [v3](https://github.com/jonasluap/Sae-socket-bnn/tree/v3) | Spectateurs en temps réel |
-| V34 | Plusieurs parties simultanées et spectateurs (à développer) |
+| [V34 (branche v4)](https://github.com/jonasluap/Sae-socket-bnn/tree/v4) | Plusieurs parties simultanées et spectateurs (implémentées, validation réseau à effectuer) |
 
 ## Ressources communes
 
@@ -30,7 +30,7 @@ make
 make test-v3
 ```
 
-Pour changer de version, utiliser `git switch v0`, `v1`, `v2` ou `v3` après avoir sauvegardé les modifications locales. Sur v0/v1/v2, lancer `make` et `make test`. La branche main est réservée à la présentation et aux ressources communes ; elle n'a pas d'exécutable BNN.
+Pour changer de version, utiliser `git switch v0`, `v1`, `v2`, `v3` ou `v4` après avoir sauvegardé les modifications locales. Sur v0/v1/v2, lancer `make` et `make test`. Sur v4, lancer `make` et `make test-v34`. La branche main est réservée à la présentation et aux ressources communes ; elle n'a pas d'exécutable BNN.
 
 ## Historique et sauvegarde
 
