@@ -1,0 +1,18 @@
+name: Tests V34
+on:
+  push:
+    branches: [v4]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler et tester
+        run: |
+          make clean
+          make CFLAGS="-Wall -Wextra -Werror -std=c99 -pedantic"
+          make test-v34
