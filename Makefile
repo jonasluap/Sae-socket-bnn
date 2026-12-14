@@ -17,3 +17,7 @@ clean:
 	$(MAKE) -C jeux clean
 
 .PHONY: all test clean
+
+.PHONY: test-v0
+test-v0: all test
+	python3 tests/test_v0.py

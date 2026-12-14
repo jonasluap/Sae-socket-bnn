@@ -127,8 +127,19 @@ static void jouer_avec_client(int client_socket)
     }
 }
 
-int main(void)
+int main(int argc, char *argv[])
 {
+    long port = PORT; // 0 demande un port libre au système
+    if (argc > 2) { fprintf(stderr, "Usage : %s [PORT]\n", argv[0]); return EXIT_FAILURE; }
+    if (argc == 2) {
+        char *fin; // Fin de la conversion du port
+        errno = 0;
+        port = strtol(argv[1], &fin, 10);
+        if (errno || fin == argv[1] || *fin || port < 0 || port > 65535) {
+            fprintf(stderr, "Port invalide\n"); return EXIT_FAILURE;
+        }
+    }
+    setvbuf(stdout, NULL, _IOLBF, 0);
     int server_sock, opt = 1;
     struct sockaddr_in server_addr;
 
@@ -154,7 +165,7 @@ int main(void)
     /* Adresse du serveur : toutes les interfaces, port PORT */
     memset(&server_addr, 0, sizeof(server_addr));
     server_addr.sin_family = AF_INET;
-    server_addr.sin_port = htons(PORT);               /* conversion en ordre réseau */
+    server_addr.sin_port = htons((unsigned short)port);               /* conversion en ordre réseau */
     server_addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
     /* On attache la socket à l'adresse et au port */
@@ -170,7 +181,11 @@ int main(void)
         close(server_sock);
         return EXIT_FAILURE;
     }
-    printf("Serveur BNN en écoute sur le port %d...\n", PORT);
+    socklen_t taille = sizeof(server_addr); // Taille de l'adresse réellement liée
+    if (getsockname(server_sock, (struct sockaddr *)&server_addr, &taille) < 0) {
+        perror("getsockname"); close(server_sock); return EXIT_FAILURE;
+    }
+    printf("Serveur BNN en écoute sur le port %u\n", (unsigned)ntohs(server_addr.sin_port));
 
     /* Boucle principale : on traite les clients un par un */
     while (1) {

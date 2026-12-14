@@ -24,3 +24,7 @@ Chaque message est une ligne terminée par `\n` (sans envoyer `\0`). Le serveur 
 ## Ressources communes
 
 Les consignes, le cours, le TP et les exemples fournis sont dans la [branche main](https://github.com/jonasluap/Sae-socket-bnn/tree/main). Les autres versions restent accessibles dans leurs branches respectives.
+
+## Validation réseau
+
+`make test-v0` exécute les tests du jeu et les tests TCP. `./serveur_v0 0` sélectionne un port libre, le port par défaut reste 5000.
