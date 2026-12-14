@@ -1,4 +1,4 @@
-# Module de jeu BNN V3
+# Module de jeu BNN V34
 
 Grille 10 x 10, flotte de cinq bateaux (5, 4, 3, 3, 2 cases). Les bateaux sont placés horizontalement ou verticalement, sans chevauchement ni sortie de grille. Le contact entre bateaux est autorisé.
 
@@ -16,7 +16,7 @@ Les fonctions de coordonnées, de saisie et de tir aléatoire de la V0 sont cons
 
 ## Arbitre et protocole
 
-La structure `Arbitre` suit les tours, les coordonnées jouées, les résultats et les annonces de victoire. Les clients conservent leurs flottes localement. Le serveur V3 diffuse les tirs confirmés aux spectateurs. Voir [le protocole V3](../PROTOCOLE_V3.md).
+La structure `Arbitre` suit les tours, les coordonnées jouées, les résultats et les annonces de victoire. Les clients conservent leurs flottes localement. Chaque fils du serveur V34 possède son propre arbitre et diffuse ses tirs confirmés uniquement à ses spectateurs. Voir [le protocole V34](../PROTOCOLE_V34.md).
 
 ## Compilation et tests
 

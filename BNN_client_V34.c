@@ -1,11 +1,11 @@
-/* Client BNN V4 : plusieurs parties simultanées, avec des joueurs et des spectateurs
+/* Client BNN V34 : plusieurs parties simultanées, avec des joueurs et des spectateurs
    Le port choisi indique ce que l'on veut faire :
      PORT du serveur (5000) : jouer, le serveur forme les paires de joueurs
      PORT + n (5001, 5002...) : observer la partie n
    Le serveur attribue le rôle avec "start 1", "start 2" ou "start 3"
    Les deux joueurs conservent le cycle de la V2
    Un spectateur reçoit les tirs confirmés sans pouvoir jouer
-   Protocole détaillé : PROTOCOLE_V3.md */
+   Protocole détaillé : PROTOCOLE_V34.md */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,6 +136,11 @@ static int attendre_debut(Partie *p)
         {
             p->joueur = ROLE_SPECTATEUR;
             return 1;
+        }
+        if (strcmp(message, "indisponible") == 0)
+        {
+            fprintf(stderr, "Cette partie n'est pas encore active, réessayez plus tard\n");
+            return 0;
         }
         if (strcmp(message, "complet") == 0)
         {
@@ -452,7 +457,7 @@ int main(int argc, char *argv[])
     if (partie.socket < 0)
         return EXIT_FAILURE;
     printf("\nConnexion au serveur réussie !\n");
-    // Un spectateur arrivé en avance patiente ici jusqu'au début de la partie
+    // Un spectateur doit rejoindre une partie déjà active
     printf("En attente du début de la partie...\n");
 
     // Attente de "start 1", "start 2" ou "start 3"

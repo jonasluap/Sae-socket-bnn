@@ -1,22 +1,20 @@
-# Bataille Navale Net - V3
+# Bataille Navale Net - V34
 
-Deux joueurs et jusqu'à 32 spectateurs par partie, avec reconstitution des tirs déjà effectués et diffusion en direct.
+Version combinant V3 (spectateurs) et V4 (parties simultanées). Le serveur utilise un processus fils indépendant par partie.
 
 ## Compiler et tester
 
 ```bash
 make
-make test-v3
+make test-v34
 ```
 
-## Lancer
+## Démonstration
 
-Serveur : `./serveur_v3` (port 5000 par défaut ; `./serveur_v3 0` pour un port libre).
+```bash
+./serveur_v34
+```
 
-Clients : `./client_v3 127.0.0.1 5000`. Les deux premiers jouent, les suivants observent. Un spectateur quitte avec Ctrl+C.
+Lancer quatre clients sur `127.0.0.1 5000` pour former deux parties. Puis lancer `./client_v34 127.0.0.1 5001` pour observer la partie 1 ou `./client_v34 127.0.0.1 5002` pour la partie 2. Le port `0` permet au serveur de réserver neuf ports libres automatiquement ; lire les ports affichés.
 
-## Documentation
-
-[Protocole V3](PROTOCOLE_V3.md) · [Module de jeu](jeux/README.md) · [Consignes et ressources communes](https://github.com/jonasluap/Sae-socket-bnn/tree/main).
-
-Les autres versions sont conservées dans leurs branches respectives.
+[Protocole V34](PROTOCOLE_V34.md) · [Module de jeu](jeux/README.md) · [Ressources communes](https://github.com/jonasluap/Sae-socket-bnn/tree/main)

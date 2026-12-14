@@ -1,11 +1,11 @@
-/* Serveur BNN V4 : plusieurs parties simultanées, chacune avec ses spectateurs comme en V3
+/* Serveur BNN V34 : plusieurs parties simultanées, chacune avec ses spectateurs comme en V3
 
    Le processus père accepte les joueurs sur le port principal et les regroupe deux par deux.
    Pour chaque paire, fork() crée un processus fils qui arbitre cette partie seulement :
    un joueur lent ou qui se déconnecte n'a donc aucun effet sur les autres parties.
 
-   Les messages sont ceux de PROTOCOLE_V3.md. Le port de connexion indique le rôle :
-     PORT     : jouer (clients 1 et 2 = partie 1, clients 3 et 4 = partie 2, etc.)
+   Les messages sont ceux de PROTOCOLE_V34.md. Le port de connexion indique le rôle :
+     PORT     : jouer (première place libre pour chaque paire)
      PORT + n : observer la partie n (de 1 à MAX_PARTIES) */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -40,6 +40,14 @@ typedef struct {
 
 // Numéro de la partie gérée par ce processus fils, affiché dans le journal
 static int numero_partie = 0;
+static volatile sig_atomic_t arret = 0; // Demande d'arrêt du processus père
+
+// Le gestionnaire de signal ne fait que modifier un indicateur
+static void demander_arret(int sig)
+{
+    (void)sig;
+    arret = 1;
+}
 
 // Envoie une ligne complète terminée par '\n', même en cas d'envoi partiel
 static int envoyer_ligne(int socket_fd, const char *message)
@@ -337,33 +345,6 @@ static void jouer_partie(const int sockets[NB_JOUEURS], int ecoute, Spectateurs 
     }
 }
 
-// Accepte une connexion TCP, en réessayant si un signal interrompt accept
-static int accepter(int ecoute)
-{
-    int client;
-    do
-    {
-        client = accept(ecoute, NULL, NULL);
-    } while (client < 0 && errno == EINTR);
-    return client;
-}
-
-// Attend le second client tout en surveillant le départ du premier
-static int attendre_second(int ecoute, int premier)
-{
-    struct pollfd fds[2] = {{ecoute, POLLIN, 0}, {premier, POLLIN | POLLRDHUP, 0}};
-    while (1)
-    {
-        int n = poll(fds, 2, -1);
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) return -1;
-        // Aucun tir n'est autorisé avant les messages start
-        if (fds[1].revents != 0) return -1;
-        if (fds[0].revents & POLLIN) return accepter(ecoute);
-        if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) return -1;
-    }
-}
-
 // Crée une socket d'écoute TCP et indique dans port_obtenu le port réellement attribué
 // Retourne la socket, ou -1 en cas d'erreur
 static int creer_ecoute(long port, unsigned int *port_obtenu)
@@ -419,6 +400,11 @@ static void processus_partie(const int clients[NB_JOUEURS], int ecoute_joueurs,
 {
     Spectateurs spectateurs; // Observateurs de cette partie uniquement
 
+    // Les fils doivent pouvoir être arrêtés par le père sans reprendre sa boucle
+    signal(SIGINT, SIG_DFL);
+    signal(SIGTERM, SIG_DFL);
+    if (arret) _exit(EXIT_SUCCESS);
+
     // Le fils ne garde que ses deux joueurs et l'écoute de ses propres spectateurs
     close(ecoute_joueurs);
     for (int i = 0; i < MAX_PARTIES; i++)
@@ -458,16 +444,31 @@ int main(int argc, char *argv[])
     }
 
     PlacePartie places[MAX_PARTIES]; // Parties en cours et écoutes des spectateurs
-    int clients[NB_JOUEURS]; // Sockets de dialogue des joueurs 1 et 2
+    int clients[NB_JOUEURS] = {-1, -1}; // Joueur en attente puis paire prête
     unsigned int port_obtenu; // Port réellement attribué
 
     // Journal écrit ligne par ligne : évite qu'un fils hérite d'un tampon non vidé
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGPIPE, SIG_IGN); // Empêche un arrêt du serveur sur un envoi vers un client parti
+    struct sigaction action; // Interruption propre du serveur par Ctrl+C ou SIGTERM
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = demander_arret;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(SIGINT, &action, NULL) < 0 || sigaction(SIGTERM, &action, NULL) < 0)
+    {
+        perror("sigaction");
+        return EXIT_FAILURE;
+    }
 
     int ecoute = creer_ecoute(port, &port_obtenu); // Socket d'écoute des joueurs
     if (ecoute < 0) return EXIT_FAILURE;
-    printf("Serveur BNN V4 en écoute sur le port %u (joueurs)\n", port_obtenu);
+    if (fcntl(ecoute, F_SETFL, O_NONBLOCK) < 0)
+    {
+        perror("fcntl");
+        close(ecoute);
+        return EXIT_FAILURE;
+    }
+    printf("Serveur BNN V34 en écoute sur le port %u (joueurs)\n", port_obtenu);
     for (int i = 0; i < MAX_PARTIES; i++)
     {
         places[i].pid = 0;
@@ -478,39 +479,79 @@ int main(int argc, char *argv[])
         printf("Spectateurs de la partie %d : port %u\n", i + 1, port_obtenu);
     }
 
-    // Le père ne fait que former les paires de joueurs et lancer les parties
-    while (1)
+    // Le père surveille les joueurs, les places libres et les fins de processus
+    // Le délai de poll permet de récupérer les fils même sans nouvelle connexion
+    int statut = EXIT_SUCCESS; // Code de sortie du serveur
+    while (!arret)
     {
-        clients[0] = accepter(ecoute);
-        if (clients[0] < 0)
+        liberer_places(places);
+        struct pollfd fds[2 + MAX_PARTIES]; // Écoute joueurs, joueur en attente, places libres
+        fds[0] = (struct pollfd){ecoute, POLLIN, 0};
+        fds[1] = (struct pollfd){clients[0], POLLIN | POLLRDHUP, 0};
+        for (int i = 0; i < MAX_PARTIES; i++)
+            fds[2 + i] = (struct pollfd){places[i].pid == 0 ? places[i].ecoute : -1, POLLIN, 0};
+
+        int n = poll(fds, 2 + MAX_PARTIES, 100); // Réveil périodique pour waitpid
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0)
         {
-            perror("accept");
+            perror("poll");
+            statut = EXIT_FAILURE;
+            break;
+        }
+        if (arret) break;
+
+        // Un spectateur d'une place inactive reçoit une réponse immédiate
+        // Une écoute active est exclusivement traitée par son processus fils
+        for (int i = 0; i < MAX_PARTIES; i++)
+            if (fds[2 + i].revents & POLLIN)
+            {
+                int fd = accept(places[i].ecoute, NULL, NULL); // Client hors partie
+                if (fd >= 0)
+                {
+                    spectateur_envoyer(fd, "indisponible");
+                    close(fd);
+                }
+            }
+
+        // Un joueur parti avant start ne doit pas bloquer la formation des paires
+        if (clients[0] >= 0 && fds[1].revents != 0)
+        {
+            close(clients[0]);
+            clients[0] = -1;
+        }
+
+        if (!(fds[0].revents & POLLIN)) continue;
+        int nouveau = accept(ecoute, NULL, NULL); // Nouvelle connexion joueur
+        if (nouveau < 0)
+        {
+            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+                perror("accept");
             continue;
         }
-        int place = chercher_place(places); // Indice de la future partie
+
+        int place = chercher_place(places); // Récupère aussi les fils terminés depuis poll
         if (place < 0)
         {
-            puts("Toutes les parties sont occupées, joueur refusé");
-            envoyer_ligne(clients[0], "complet");
-            close(clients[0]);
-            continue;
-        }
-        printf("[Partie %d] Joueur 1 connecté\n", place + 1);
-        if (!envoyer_ligne(clients[0], "attente"))
-        {
-            close(clients[0]);
+            envoyer_ligne(nouveau, "complet");
+            close(nouveau);
             continue;
         }
 
-        clients[1] = attendre_second(ecoute, clients[0]);
-        if (clients[1] < 0)
+        if (clients[0] < 0)
         {
-            printf("[Partie %d] Attente interrompue, retour à accept\n", place + 1);
-            close(clients[0]);
+            clients[0] = nouveau;
+            printf("Joueur en attente d'un adversaire\n");
+            if (!envoyer_ligne(clients[0], "attente"))
+            {
+                close(clients[0]);
+                clients[0] = -1;
+            }
             continue;
         }
-        printf("[Partie %d] Joueur 2 connecté\n", place + 1);
 
+        clients[1] = nouveau;
+        printf("[Partie %d] Deux joueurs connectés\n", place + 1);
         pid_t pid = fork(); // Un processus fils par partie
         if (pid == 0)
             processus_partie(clients, ecoute, places, place); // Ne revient jamais
@@ -523,8 +564,24 @@ int main(int argc, char *argv[])
         else
             places[place].pid = pid;
 
-        // Le fils possède ses propres copies : le père ferme les siennes et attend d'autres joueurs
+        // Le père ne conserve pas les sockets de dialogue des parties actives
         close(clients[0]);
         close(clients[1]);
+        clients[0] = clients[1] = -1;
     }
+
+    // Arrêt propre : libère les écoutes et termine tous les fils encore actifs
+    if (clients[0] >= 0) close(clients[0]);
+    close(ecoute);
+    liberer_places(places);
+    for (int i = 0; i < MAX_PARTIES; i++)
+    {
+        close(places[i].ecoute);
+        if (places[i].pid > 0) kill(places[i].pid, SIGTERM);
+    }
+    for (int i = 0; i < MAX_PARTIES; i++)
+        if (places[i].pid > 0)
+            while (waitpid(places[i].pid, NULL, 0) < 0 && errno == EINTR) {}
+    puts("Serveur arrêté, processus fils récupérés");
+    return statut;
 }
