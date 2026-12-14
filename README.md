@@ -24,3 +24,5 @@ Les consignes, le cours, le TP et les exemples fournis sont dans la [branche mai
 ## Validation réseau
 
 `make test-v1` exécute les tests du jeu et les tests TCP. `./serveur_v1 0` sélectionne un port libre. Le serveur valide `2wins` seulement après 17 touches confirmées.
+
+[Organigramme des communications V1](BNN_organigramme_V1.pdf)
