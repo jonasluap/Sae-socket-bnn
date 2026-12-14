@@ -28,3 +28,5 @@ Les consignes, le cours, le TP et les exemples fournis sont dans la [branche mai
 ## Validation réseau
 
 `make test-v0` exécute les tests du jeu et les tests TCP. `./serveur_v0 0` sélectionne un port libre, le port par défaut reste 5000.
+
+[Organigramme des communications V0](BNN_organigramme_V0.pdf)
