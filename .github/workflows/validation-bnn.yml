@@ -1,0 +1,67 @@
+name: Validation BNN
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Compiler et tester les cinq versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p rendu
+          for n in 0 1 2 3 4; do
+            v=$n
+            if [ "$n" = 4 ]; then v=34; fi
+            git fetch --no-tags origin "v$n"
+            sha=$(git rev-parse FETCH_HEAD)
+            echo "::group::V$v ($sha)"
+            git worktree add --detach "$RUNNER_TEMP/BNN_V$v" "$sha"
+            (
+              cd "$RUNNER_TEMP/BNN_V$v"
+              test -s "BNN_organigramme_V$v.pdf"
+              test -s "BNN_client_V$v.c"
+              test -s "BNN_serveur_V$v.c"
+              if command -v pdfinfo >/dev/null; then
+                pdfinfo "BNN_organigramme_V$v.pdf" | grep -E 'Pages:|Page size:'
+              fi
+              if [ "$v" = 3 ] || [ "$v" = 34 ]; then
+                if command -v pdftotext >/dev/null; then
+                  pdftotext -layout "BNN_organigramme_V$v.pdf" -
+                fi
+              fi
+              make clean
+              make CFLAGS="-Wall -Wextra -Werror -std=c99 -pedantic" "test-v$v"
+              make clean
+            )
+            mkdir -p "rendu/V$v"
+            git archive "$sha" | tar -x -C "rendu/V$v"
+            rm -rf "rendu/V$v/.github" "rendu/V$v/.gitignore"
+            printf 'V%s %s\n' "$v" "$sha" >> rendu/VERSIONS.txt
+            git worktree remove "$RUNNER_TEMP/BNN_V$v"
+            echo "::endgroup::"
+          done
+          cat > rendu/LISEZ-MOI.txt <<'EOF'
+          SAE 3.01 - Bataille Navale Net
+          Les dossiers V0, V1, V2, V3 et V34 sont autonomes.
+          Pour chaque version : cd Vx, make, puis make test-vx.
+          V34 combine V3 (spectateurs) et V4 (parties simultanees).
+          Exemple V34 : ./serveur_v34 ; ./client_v34 127.0.0.1 5000
+          Spectateurs de la partie 1 et 2 : ports 5001 et 5002.
+          Sur deux ordinateurs : utiliser l'adresse IPv4 du serveur.
+          Les sources, le module de jeu et le PDF de chaque version
+          sont fournis. VERSIONS.txt donne les commits testes.
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BNN-rendu-Moodle
+          path: rendu/
+          if-no-files-found: error
