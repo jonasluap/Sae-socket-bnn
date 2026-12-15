@@ -25,4 +25,4 @@ Les autres versions sont conservées dans leurs branches respectives.
 
 `make test-v2` exécute les tests unitaires et les six scénarios TCP, sur un port libre.
 
-[Organigramme des communications V2](BNN_organigramme_V2.pdf)
+[Organigramme des communications V2](Organigramme_BNN_V2.pdf)
